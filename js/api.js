@@ -199,7 +199,7 @@ export const select = (table, query = "") => cachedRead(`${table}?${query}`, () 
 const STALE = new Set(["routines", "timetable_items", "timetable_tabs", "students", "bills", "finance_entries", "exams"]);
 // a task removed / moved / marked: forget the saved copy of the task lists and counts, so the Today card
 // (done / total) can never show an old number when the app is opened again
-const TASKY = new Set(["tasks", "routine_skips", "routines", "timetable_items", "timetable_skips"]);
+const TASKY = new Set(["exams", "tasks", "routine_skips", "routines", "timetable_items", "timetable_skips"]);
 const forgetTasks = () => { try { Object.keys(localStorage).filter(k => k.startsWith("al_c:tasks?") || k.startsWith("al_c:rpc/my_stats") || k === "al_today").forEach(k => localStorage.removeItem(k)); } catch {} };
 const dropCache = t => { try { Object.keys(localStorage).filter(k => k.startsWith(cacheKey(t + "?"))).forEach(k => localStorage.removeItem(k)); } catch {} };
 const touch = t => { dropCache(t); if (STALE.has(t)) try { localStorage.setItem("al_coach_stale", "1"); } catch {} if (TASKY.has(t)) forgetTasks(); };

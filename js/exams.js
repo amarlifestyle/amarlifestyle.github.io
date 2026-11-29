@@ -1,7 +1,7 @@
 /* © 2026 Musfiqur Rahman. All rights reserved. Unauthorized copying is prohibited. Proprietary — see LICENSE. */
 // Amar Lifestyle — Exams: class tests, lab reports, assignments. Reminders get more frequent as the day comes.
 import * as api from "./api.js";
-import { h, icon, toast, sheet, busy, confirmBox, todayStr, addDays, fmtDate, pad, swipeAway } from "./ui.js";
+import { h, icon, toast, sheet, busy, confirmBox, todayStr, addDays, fmtDate, pad, swipeAway, confetti, chime } from "./ui.js";
 import { route, rerender, store, myRoles } from "./app.js";
 
 export const EXAM_KINDS = {
@@ -225,7 +225,10 @@ async function examCalendar(all, openSheet) {
 export const doneWord = k => ["lab", "assignment", "report", "paper", "result"].includes(k) ? "Submitted" : ["exam", "ct", "presentation"].includes(k) ? "Done" : "Done";
 export async function markExamDone(e, done = true) {
   await api.update("exams", `id=eq.${e.id}`, { done });
-  toast(done ? `${doneWord(e.kind)} ✓ — reminders stopped` : "Back on the list", "ok"); rerender();
+  const dp = (e.kind === "exam" ? 30 : ["assignment", "presentation"].includes(e.kind) ? 20 : 15) + (e.important ? 10 : 0); // same as the server
+  if (done) { try { confetti(); chime(); } catch {} toast(`${doneWord(e.kind)} ✓ +${dp} DP 🎉`, "ok"); }
+  else toast(`Back on the list · −${dp} DP`, "ok");
+  rerender();
 }
 export function examSheet(e) {
   const R = deadlines();
