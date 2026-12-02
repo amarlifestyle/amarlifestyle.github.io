@@ -1270,3 +1270,6 @@ body.pin-ask #app { filter: blur(18px); pointer-events: none; }
 .diary-paper,[data-skin="black"] .diary-paper{background-position:0 0,0 15px;padding-top:14px}
 .diary-paper .diary-full,.diary-date{line-height:30px!important}
 .diary-paper,.diary-paper:nth-child(even){transform:none}
+
+.li.my-cls{background:color-mix(in srgb,#2DD4BF 14%,var(--card,transparent));border-left:4px solid #2DD4BF!important}
+.badge.my{background:#2DD4BF;color:#04201c;font-weight:700}

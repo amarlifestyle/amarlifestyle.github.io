@@ -186,9 +186,9 @@ route("schedule", async (page, key = "university", dayArg) => {
   const cancelled = kind === "university" && weeklyTab && !off ? await cancelledOn(dDate).catch(() => new Set()) : new Set();
   if (kind === "university") page.append(h("div.row", { style: { justifyContent: "space-between", margin: "-4px 0 6px", gap: "8px" } }, await shareSwitch(), U.undoButtons()));
   if (!list.length) page.append(h("div.card.empty", h("p", kind === "meal" ? "No meal times yet." : "No classes this day 🎉")));
-  else page.append(h("div.list", list.map(it => h("button.li", { onclick: () => itemSheet(tab, it), style: { alignItems: "flex-start", textAlign: "left", ...(off ? { opacity: .45, textDecoration: "line-through" } : {}), ...(live(it) && !off ? { borderColor: "var(--brand)", background: "color-mix(in srgb, var(--brand) 10%, var(--card))" } : {}) } },
+  else page.append(h("div.list", list.map(it => h("button.li" + (kind === "coaching" && it.mine === true ? ".my-cls" : ""), { onclick: () => itemSheet(tab, it), style: { alignItems: "flex-start", textAlign: "left", ...(off ? { opacity: .45, textDecoration: "line-through" } : {}), ...(live(it) && !off ? { borderColor: "var(--brand)", background: "color-mix(in srgb, var(--brand) 10%, var(--card))" } : {}) } },
     h("div", { style: { minWidth: "92px", fontWeight: 700, fontSize: "13px", color: live(it) ? "var(--brand)" : "var(--muted)" } }, fmtHM(hm(it.start_time)), it.end_time ? h("div.small.faint", "– " + fmtHM(hm(it.end_time))) : null),
-    h("div.grow", h("b", it.title, live(it) ? h("span.badge.ok", { style: { marginLeft: "6px" } }, "Now") : it === nextIt ? h("span.badge", { style: { marginLeft: "6px" } }, "Next") : null),
+    h("div.grow", h("b", it.title, kind === "coaching" && it.mine === true ? h("span.badge.my", { style: { marginLeft: "6px" } }, "My class") : null, live(it) ? h("span.badge.ok", { style: { marginLeft: "6px" } }, "Now") : it === nextIt ? h("span.badge", { style: { marginLeft: "6px" } }, "Next") : null),
       it.detail ? h("div.small.muted", it.detail) : null),
     // one class cancelled on this date (not counted) — tap again to bring it back; ↶ ↷ at the top too
     kind === "university" && weeklyTab && !off && it.mine !== false ? (() => {
