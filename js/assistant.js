@@ -390,7 +390,7 @@ export async function shrink(file) {
 const YES = /^\s*(হ্যাঁ|হ্যা|হা|হুম|জি|ঠিক আছে|করো|করে দাও|yes|y|ok|okay|ha|haa|hmm|do it)\s*[.!।]*\s*$/i;
 
 export function askSheet(opts = {}) {
-  const q = h("textarea.input", { placeholder: "Ask or tell AI what to do…", maxlength: "800", style: { minHeight: "56px" } });
+  const q = h("textarea.ai-input", { placeholder: "Message Amar AI…", maxlength: "800", rows: 2 });
   let out = h("div"); const thread = h("div.ai-thread"); // chat: every question and answer stays on screen
   const history = [];
   let photo = null, pending = null;
@@ -401,7 +401,7 @@ export function askSheet(opts = {}) {
     try { photo = await shrink(f); thumb.replaceChildren(h("div.row", { style: { gap: "8px", marginTop: "8px" } }, h("img", { src: photo.url, style: { width: "56px", height: "56px", objectFit: "cover", borderRadius: "10px" } }), h("span.small.muted.grow", "Photo added — now say what to do"), h("button.btn.small.ghost", { type: "button", onclick: () => { photo = null; thumb.replaceChildren(); } }, "✕"))); }
     catch (e) { toast(e.message, "bad"); }
   };
-  const photoBtn = h("button.btn.small", { type: "button", onclick: () => takePhoto() }, icon("camera"), "Photo");
+  const photoBtn = h("button.icon-btn.ai-photo", { type: "button", "aria-label": "Add a photo", onclick: () => takePhoto() }, icon("camera"));
   if (opts.text) setTimeout(() => { q.value = opts.text; }, 0);
   if (opts.photo) setTimeout(() => takePhoto(), 450);
 
@@ -459,6 +459,7 @@ export function askSheet(opts = {}) {
   const issue = (kind, asked, note) => api.rpc("report_ai_issue", { p_kind: kind, p_asked: String(asked || "").slice(0, 500), p_note: String(note || "").slice(0, 500) }).catch(() => {});
   const ask = async ({ text, audio }) => {
     if (!audio && !photo && pending && YES.test(text || "")) { q.value = ""; await pending(); return; }
+    guide.style.display = "none";
     out = h("div.ai-a"); thread.append(h("div.ai-q", text || (audio ? "🎙️ (voice)" : "") + (photo ? " 📷" : "")), out); q.value = "";
     out.replaceChildren(h("div.ai-think", h("i"), h("i"), h("i"), h("span", photo ? "Reading photo…" : audio ? "Listening…" : "Thinking…")));
     lastQ = text || (audio ? "[voice]" : "") + (photo ? " [photo]" : "");
@@ -485,20 +486,21 @@ export function askSheet(opts = {}) {
   // speak → words appear in the box → fix if needed → Send (nothing happens before Send)
   const voice = dictation(q, { transcribe: audio => api.ai("transcribe", { audio }), label: "Tap and speak" });
   // what the AI can do — tap one to put an example in the box
-  const CAN = [["check", "Tasks", "আজ Leon-এর টিউশন নেই, টাস্কটা বাদ দাও"], ["cal", "Routine", "প্রতি শনি ও সোমবার বিকাল ৫টা থেকে ৬টা Physics পড়াব"], ["📷", "Photo", "এই ছবি দেখে আমার সাপ্তাহিক রুটিন বানাও"],
+  const CAN = [["check", "Tasks", "আজ Leon-এর টিউশন নেই, টাস্কটা বাদ দাও"], ["cal", "Routine", "প্রতি শনি ও সোমবার বিকাল ৫টা থেকে ৬টা Physics পড়াব"], ["camera", "Photo", "এই ছবি দেখে আমার সাপ্তাহিক রুটিন বানাও"],
     ["wallet", "Money", "আজ রিকশা ভাড়ায় ২০০ টাকা খরচ হয়েছে"], ["student", "Fees", "Leon নভেম্বর মাসের টিউশন ফি দিয়েছে"], ["edit", "Exams", "রবিবার সকাল ১০টায় Physics CT আছে"],
     ["habit", "Habits", "আজ ৩টা সিগারেট খেয়েছি, প্রতিটা ১৫ টাকা"], ["chat", "Ask", "এই সপ্তাহে কোন কাজে সবচেয়ে পিছিয়ে আছি?"]];
   // fit the examples to the person: no tuition → a bill; not a student → their own kind of deadline
   const roles = myRoles();
   if (!showTuition()) CAN[4] = ["receipt", "Bills", "প্রতি মাসের ১০ তারিখে ইন্টারনেট বিল ৮০০ টাকা দিতে হবে"];
   if (roles.length && !roles.some(r => ["student", "school", "teacher"].includes(r))) CAN[5] = ["flag", "Deadline", roles.includes("business") ? "শুক্রবার বিকাল ৪টায় Rahim Traders-কে ৫০ পিস ডেলিভারি" : roles.includes("homemaker") ? "রবিবার সকাল ১০টায় ডাক্তারের অ্যাপয়েন্টমেন্ট" : "বৃহস্পতিবার সকাল ১১টায় মাসিক রিপোর্ট জমা"];
-  const grid = h("div.ai-can", CAN.map(([ic, t, ex]) => h("button", { type: "button", onclick: () => { q.value = ex; q.focus(); } }, h("span", icon(ic)), h("b", t))));
-  const guide = h("div", h("div.row.between", { style: { margin: "0 0 6px" } }, h("b.small", "What AI can do"), h("span.small.faint", "tap for an example")), grid,
-    h("p.small.muted", { style: { margin: "6px 0 10px" } }, "Type, speak (Bangla or English) or add a photo. Nothing changes until you confirm."));
+  const grid = h("div.ai-sugg", CAN.slice(0, 6).map(([ic, t, ex]) => h("button", { type: "button", onclick: () => { q.value = ex; q.focus(); } }, h("span.ai-sugg-ic", icon(ic)), h("span.ai-sugg-t", h("b", t), h("small", ex)))));
+  const guide = h("div.ai-intro",
+    h("div.ai-head", h("div.ai-av", icon("ai", "ic-nav")), h("div", h("b", "Amar AI"), h("div.small.muted", "Reads your routine, tasks, exams and money. Changes nothing until you say yes."))),
+    h("div.small.faint", { style: { margin: "12px 2px 6px" } }, "Try one of these"), grid);
   const tipsFold = h("details.ai-fold", h("summary", "Today's advice"), coachBox());
-  return sheet("AI Chat", [
+  return sheet("AI", [
     guide,
-    thread, q, voice, h("div.row", { style: { gap: "8px", marginTop: "6px" } }, photoBtn, fileIn), thumb, tipsFold], {
+    thread, h("div.ai-compose", q, thumb, h("div.ai-tools", voice, photoBtn, fileIn)), tipsFold], {
     actions: close => {
       const go = h("button.btn.primary", "Send");
       go.onclick = busy(go, async () => {
