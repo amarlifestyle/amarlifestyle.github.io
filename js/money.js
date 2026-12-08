@@ -332,7 +332,7 @@ async function tuition(body, m) {
       h("div.row.between", h("div.t", s.name, h("span.small.muted", "  · details ›")), h("span.dp", tk(s.monthly_fee) + "/mo")),
       h("div.meta", `Taught this month: ${present} day${present === 1 ? "" : "s"}${minsOf[s.id] ? " · " + hrs(minsOf[s.id]) : ""}`, p ? h("span.ok", ` · paid ${tk(p.amount)}`) : m < cur ? h("span.bad", " · due") : m === cur ? h("span.muted", " · this month (not due yet)") : h("span.muted", " · advance"),
         dueMonths(s).length ? h("div.bad", `Due: ${dueMonths(s).map(x => monthLabel(x).split(" ")[0]).join(", ")}`) : null),
-      h("div.acts", m === monthStart(today) ? attBtn : null, payBtn, h("button.btn.small.ghost", { onclick: async () => { if (await pinGate("student", "স্টুডেন্টের ফি/তথ্য বদলাতে PIN দিন")) addStudent(s); } }, icon("edit"))))));
+      h("div.acts", m === monthStart(today) ? attBtn : null, payBtn, h("button.btn.small", { onclick: () => takeTuitionExam(s) }, "📝 Exam"), h("button.btn.small", { onclick: () => { location.hash = `#/student/${s.id}`; } }, "📚 Chapters"), h("button.btn.small.ghost", { onclick: async () => { if (await pinGate("student", "স্টুডেন্টের ফি/তথ্য বদলাতে PIN দিন")) addStudent(s); } }, icon("edit"))))));
   });
 }
 
@@ -690,6 +690,18 @@ function quickSpend(ic, label, cat) {
   });
 }
 
+// ---------- take an exam in tuition: pick one of this student's next classes (or any date)
+export async function takeTuitionExam(s) {
+  const { examSheet } = await import("./exams.js");
+  const now = new Date().toISOString();
+  const up = await api.selectFresh("tasks", `select=day,start_at&or=(student_id.eq.${s.id},student_ids.cs.{${s.id}})&start_at=gt.${now}&order=start_at&limit=10`).catch(() => []);
+  const slot = d => new Date(d).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Dhaka" });
+  const open = due => { [...document.querySelectorAll(".backdrop")].pop()?.click(); setTimeout(() => examSheet({ kind: "tuition", course: s.name, title: s.name + " exam", ...(due ? { due_at: due } : {}) }), 240); };
+  sheet(`📝 Exam for ${s.name}`, [h("p.hint", "Pick the tuition class for the exam"),
+    up.length ? h("div.list", up.map(t => h("button.li", { type: "button", onclick: () => open(t.start_at) }, h("div.ic", "📅"), h("div.grow", h("b", slot(t.start_at)))))) : h("p.small.muted", "No tuition class in the routine yet.")],
+    { actions: close => [h("button.btn", { onclick: () => close() }, "Cancel"), h("button.btn.primary", { onclick: () => open(null) }, "Other date")] });
+}
+
 // ---------- one student: tuition exams + chapters (what is done, what is left, what is skipped)
 async function studentExtras(s) {
   const box = h("div");
@@ -698,14 +710,7 @@ async function studentExtras(s) {
     api.select("student_chapters", `select=*&student_id=eq.${s.id}&order=sort,created_at`).catch(() => []),
   ]);
   const { examSheet, markExamDone } = await import("./exams.js");
-  const takeExam = async () => {
-    const now = new Date().toISOString();
-    const up = await api.selectFresh("tasks", `select=day,start_at&or=(student_id.eq.${s.id},student_ids.cs.{${s.id}})&start_at=gt.${now}&order=start_at&limit=10`).catch(() => []);
-    const slot = d => new Date(d).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Dhaka" });
-    sheet("Which class? 📝", [h("p.hint", "Pick the tuition day for the exam"),
-      up.length ? h("div.list", up.map(t => h("button.li", { type: "button", onclick: () => { [...document.querySelectorAll(".backdrop")].pop()?.click(); setTimeout(() => examSheet({ kind: "tuition", course: s.name, title: s.name + " — exam", due_at: t.start_at }), 240); } }, h("div.ic", "📅"), h("div.grow", h("b", slot(t.start_at)))))) : h("p.small.muted", "No tuition class in the routine yet.")],
-      { actions: close => [h("button.btn", { onclick: () => close() }, "Cancel"), h("button.btn.primary", { onclick: () => { close(); setTimeout(() => examSheet({ kind: "tuition", course: s.name, title: s.name + " — exam" }), 240); } }, "Other date")] });
-  };
+  const takeExam = () => takeTuitionExam(s);
   const exRow = e => h("div.li", h("div.ic", e.done ? "✅" : "📝"), h("div.grow", h("b", e.title), h("div.small.muted", new Date(e.due_at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Dhaka" }) + (e.marks_got != null ? ` · ${e.marks_got}/${e.marks_total ?? "?"}` : ""))),
     h("button.btn.small" + (e.done ? "" : ".primary"), { onclick: async () => { await markExamDone(e, !e.done); } }, e.done ? "Undo" : "✓ Done"));
   box.append(h("div.section-title", h("h2", "Exams"), h("button.btn.small.primary", { onclick: takeExam }, icon("plus"), "Take exam")),
