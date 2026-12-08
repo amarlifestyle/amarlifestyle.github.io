@@ -225,9 +225,9 @@ async function examCalendar(all, openSheet) {
 export const doneWord = k => ["lab", "assignment", "report", "paper", "result"].includes(k) ? "Submitted" : ["exam", "ct", "presentation"].includes(k) ? "Done" : "Done";
 export async function markExamDone(e, done = true) {
   await api.update("exams", `id=eq.${e.id}`, { done });
-  const dp = (e.kind === "exam" ? 30 : ["assignment", "presentation"].includes(e.kind) ? 20 : 15) + (e.important ? 10 : 0); // same as the server
-  if (done) { try { confetti(); chime(); } catch {} toast(`${doneWord(e.kind)} ✓ +${dp} DP 🎉`, "ok"); }
-  else toast(`Back on the list · −${dp} DP`, "ok");
+  const dp = e.kind === "tuition" ? 0 : (e.kind === "exam" ? 30 : ["assignment", "presentation"].includes(e.kind) ? 20 : 15) + (e.important ? 10 : 0); // same as the server
+  if (done) { try { confetti(); chime(); } catch {} toast(dp ? `${doneWord(e.kind)} ✓ +${dp} DP 🎉` : `${doneWord(e.kind)} ✓`, "ok"); }
+  else toast(dp ? `Back on the list · −${dp} DP` : "Back on the list", "ok");
   rerender();
 }
 export function examSheet(e) {
