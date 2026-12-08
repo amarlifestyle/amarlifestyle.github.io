@@ -389,10 +389,12 @@ export async function shrink(file) {
 
 const YES = /^\s*(হ্যাঁ|হ্যা|হা|হুম|জি|ঠিক আছে|করো|করে দাও|yes|y|ok|okay|ha|haa|hmm|do it)\s*[.!।]*\s*$/i;
 
+const CHAT = { thread: null, history: [] };
 export function askSheet(opts = {}) {
   const q = h("textarea.ai-input", { placeholder: "Message Amar AI…", maxlength: "800", rows: 2 });
-  let out = h("div"); const thread = h("div.ai-thread"); // chat: every question and answer stays on screen
-  const history = [];
+  // the chat is kept while the app is open: close the AI and open it again, it remembers
+  if (!CHAT.thread) CHAT.thread = h("div.ai-thread");
+  let out = h("div"); const thread = CHAT.thread, history = CHAT.history;
   let photo = null, pending = null;
   const thumb = h("div");
   const fileIn = h("span");
@@ -459,7 +461,7 @@ export function askSheet(opts = {}) {
   const issue = (kind, asked, note) => api.rpc("report_ai_issue", { p_kind: kind, p_asked: String(asked || "").slice(0, 500), p_note: String(note || "").slice(0, 500) }).catch(() => {});
   const ask = async ({ text, audio }) => {
     if (!audio && !photo && pending && YES.test(text || "")) { q.value = ""; await pending(); return; }
-    guide.style.display = "none";
+    guide.style.display = "none"; newChat.style.display = "";
     out = h("div.ai-a"); thread.append(h("div.ai-q", text || (audio ? "🎙️ (voice)" : "") + (photo ? " 📷" : "")), out); q.value = "";
     out.replaceChildren(h("div.ai-think", h("i"), h("i"), h("i"), h("span", photo ? "Reading photo…" : audio ? "Listening…" : "Thinking…")));
     lastQ = text || (audio ? "[voice]" : "") + (photo ? " [photo]" : "");
@@ -477,7 +479,7 @@ export function askSheet(opts = {}) {
     if (!audio && !photo && uniAsk(text)) return;
     const c = await gather();
     const en = text && /[A-Za-z]/.test(text) && !/[\u0980-\u09FF]/.test(text);
-    const r = await api.ai("ask", { question: en ? `${text}\n\n(Reply in English.)` : (text || ""), audio: audio || null, image: photo ? { mime: photo.mime, data: photo.data } : null, ctx: c.forAi, history: history.slice(-6), today: todayStr() });
+    const r = await api.ai("ask", { question: en ? `${text}\n\n(Reply in English.)` : (text || ""), audio: audio || null, image: photo ? { mime: photo.mime, data: photo.data } : null, ctx: c.forAi, history: history.slice(-10), today: todayStr() });
     if (r.heard) { lastQ = r.heard; if (uniAsk(r.heard)) return; }
     history.push({ role: "user", text: r.heard || text || (photo ? "[photo]" : "") }, { role: "ai", text: (r.answer || "").slice(0, 400) + ((r.actions || []).length ? ` [proposed ${(r.actions || []).length} changes]` : "") });
     photo = null; thumb.replaceChildren();
@@ -497,10 +499,12 @@ export function askSheet(opts = {}) {
   const guide = h("div.ai-intro",
     h("div.ai-head", h("div.ai-av", icon("ai", "ic-nav")), h("div", h("b", "Amar AI"), h("div.small.muted", "Reads your routine, tasks, exams and money. Changes nothing until you say yes."))),
     h("div.small.faint", { style: { margin: "12px 2px 6px" } }, "Try one of these"), grid);
+  if (thread.childElementCount) guide.style.display = "none";
+  const newChat = h("button.btn.small.ghost", { type: "button", style: { marginBottom: "8px", display: thread.childElementCount ? "" : "none" }, onclick: () => { thread.replaceChildren(); history.length = 0; guide.style.display = ""; newChat.style.display = "none"; } }, "＋ New chat");
   const tipsFold = h("details.ai-fold", h("summary", "Today's advice"), coachBox());
   return sheet("AI", [
     guide,
-    thread, h("div.ai-compose", q, thumb, h("div.ai-tools", voice, photoBtn, fileIn)), tipsFold], {
+    newChat, thread, h("div.ai-compose", q, thumb, h("div.ai-tools", voice, photoBtn, fileIn)), tipsFold], {
     actions: close => {
       const go = h("button.btn.primary", "Send");
       go.onclick = busy(go, async () => {
