@@ -178,6 +178,7 @@ export function planSheet(ctx, pre = {}) {
 
 // ---------- tap a box
 function detail(tk, ctx, dayList = []) {
+  if (tk.isPlan && tk.student_id) { const stu = ctx.students.find(s => s.id === tk.student_id); if (stu) return planTuition(tk, stu, ctx); }
   if (tk.isPlan) { const r = ctx.routines.find(x => x.id === tk.routine_id); if (r) editRoutine(r); return; }
   const st = { pending: "Not marked yet", completed: `Done · +${tk.dp_awarded} DP`, late_completed: "Done late · 0 DP", not_completed: `Not done · ${tk.dp_awarded} DP`, missed: `Missed · ${tk.dp_awarded} DP` }[tk.status] || tk.status;
   const routine = ctx.routines.find(r => r.id === tk.routine_id);
@@ -186,7 +187,12 @@ function detail(tk, ctx, dayList = []) {
   sheet(tk.title, h("div",
     h("p.muted.mb0", `${fmtDate(tk.day, { weekday: "long", day: "numeric", month: "short" })} · ${fmtTime(tk.start_at)} – ${fmtTime(tk.end_at)}`),
     h("p", h("b", tk.category), student ? ` · ${student.name}` : "", ` · ${tk.dp_value} DP`, routine ? " · ↻ every week" : " · this week only"),
-    h("p.mb0", st)), {
+    h("p.mb0", st),
+    student && new Date(tk.end_at) > new Date(Date.now() - 864e5) ? h("button.btn.block.primary", { style: { marginTop: "12px" }, onclick: async () => {
+      [...document.querySelectorAll(".backdrop")].pop()?.click();
+      const { examSheet } = await import("./exams.js");
+      setTimeout(() => examSheet({ kind: "tuition", course: student.name, title: student.name + " exam", due_at: tk.start_at }), 240);
+    } }, "📝 Take exam in this class") : null), {
     actions: close => {
       if (!canChange) return [h("button.btn", { onclick: () => close() }, "Close")];
       const editB = h("button.btn.small", icon("edit"), "Edit");
@@ -342,5 +348,16 @@ function moveSheet(tk, ctx, dayList) {
       });
       return [h("button.btn", { onclick: () => close(null) }, t("Cancel")), save];
     },
+  });
+}
+
+// a future tuition class (not made into a task yet): take an exam on it, or edit the routine
+function planTuition(tk, stu, ctx) {
+  const r = ctx.routines.find(x => x.id === tk.routine_id);
+  sheet(tk.title, [h("p.muted", `${fmtDate(tk.day, { weekday: "long", day: "numeric", month: "short" })} · ${fmtTime(tk.start_at)} · ${stu.name}`)], {
+    actions: close => [
+      r ? h("button.btn", { onclick: () => { close(); setTimeout(() => editRoutine(r), 230); } }, icon("edit"), "Edit routine") : null,
+      h("button.btn.primary", { onclick: async () => { close(); const { examSheet } = await import("./exams.js"); setTimeout(() => examSheet({ kind: "tuition", course: stu.name, title: stu.name + " exam", due_at: tk.start_at }), 240); } }, "📝 Take exam"),
+    ].filter(Boolean),
   });
 }
