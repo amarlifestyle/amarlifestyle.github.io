@@ -320,7 +320,7 @@ route("settings", async (page, open) => {
   const exp = h("button.btn.block", icon("download"), "Download my data (backup)");
   exp.onclick = busy(exp, async () => {
     const { pinGate } = await import("./pin.js"); if (!(await pinGate("backup", "Enter PIN"))) return;
-    const tables = ["profiles", "tasks", "routines", "dp_ledger", "finance_entries", "finance_history", "budgets", "recurring_costs", "dues", "savings_goals", "students", "attendance", "tuition_payments", "life_logs", "bad_habits", "habit_logs", "events", "goals", "reports"];
+    const tables = ["profiles", "student_chapters", "tasks", "routines", "dp_ledger", "finance_entries", "finance_history", "budgets", "recurring_costs", "dues", "savings_goals", "students", "attendance", "tuition_payments", "life_logs", "bad_habits", "habit_logs", "events", "goals", "reports"];
     const out = {};
     for (const tb of tables) out[tb] = await api.select(tb, "select=*");
     if (out.profiles?.[0]) delete out.profiles[0].pin_hash;

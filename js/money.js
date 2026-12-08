@@ -541,6 +541,7 @@ route("student", async (page, id) => {
     h("div.stat", h("div.k", "Days taught (this month)"), h("div.v", days[thisM] || 0)),
     h("div.stat", h("div.k", "Hours (this month)"), h("div.v", hrsOf(thisM) ? hrs(hrsOf(thisM)) : "0"))));
   page.append(h("p.small.muted", { style: { margin: "6px 2px 0" } }, `Monthly fee ${tk(s.monthly_fee)}`));
+  page.append(await studentExtras(s));
   page.append(h("p.small.muted", { style: { margin: "8px 2px 10px" } },
     unpaid ? h("span.warn", `${unpaid} past month${unpaid > 1 ? "s" : ""} not paid. `) : "All past months paid. ",
     cur && last ? (cur > last ? `Up ${tk(cur - last)} from last month.` : cur < last ? `Down ${tk(last - cur)} from last month.` : "Same as last month.") : ""));
@@ -687,4 +688,42 @@ function quickSpend(ic, label, cat) {
       return [h("button.btn", { onclick: () => close(null) }, "Cancel"), save];
     },
   });
+}
+
+// ---------- one student: tuition exams + chapters (what is done, what is left, what is skipped)
+async function studentExtras(s) {
+  const box = h("div");
+  const [exs, chs] = await Promise.all([
+    api.select("exams", `select=*&kind=eq.tuition&course=eq.${encodeURIComponent(s.name)}&order=due_at.desc`).catch(() => []),
+    api.select("student_chapters", `select=*&student_id=eq.${s.id}&order=sort,created_at`).catch(() => []),
+  ]);
+  const { examSheet, markExamDone } = await import("./exams.js");
+  const takeExam = async () => {
+    const now = new Date().toISOString();
+    const up = await api.selectFresh("tasks", `select=day,start_at&or=(student_id.eq.${s.id},student_ids.cs.{${s.id}})&start_at=gt.${now}&order=start_at&limit=10`).catch(() => []);
+    const slot = d => new Date(d).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Dhaka" });
+    sheet("Which class? 📝", [h("p.hint", "Pick the tuition day for the exam"),
+      up.length ? h("div.list", up.map(t => h("button.li", { type: "button", onclick: () => { [...document.querySelectorAll(".backdrop")].pop()?.click(); setTimeout(() => examSheet({ kind: "tuition", course: s.name, title: s.name + " — exam", due_at: t.start_at }), 240); } }, h("div.ic", "📅"), h("div.grow", h("b", slot(t.start_at)))))) : h("p.small.muted", "No tuition class in the routine yet.")],
+      { actions: close => [h("button.btn", { onclick: () => close() }, "Cancel"), h("button.btn.primary", { onclick: () => { close(); setTimeout(() => examSheet({ kind: "tuition", course: s.name, title: s.name + " — exam" }), 240); } }, "Other date")] });
+  };
+  const exRow = e => h("div.li", h("div.ic", e.done ? "✅" : "📝"), h("div.grow", h("b", e.title), h("div.small.muted", new Date(e.due_at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Dhaka" }) + (e.marks_got != null ? ` · ${e.marks_got}/${e.marks_total ?? "?"}` : ""))),
+    h("button.btn.small" + (e.done ? "" : ".primary"), { onclick: async () => { await markExamDone(e, !e.done); } }, e.done ? "Undo" : "✓ Done"));
+  box.append(h("div.section-title", h("h2", "Exams"), h("button.btn.small.primary", { onclick: takeExam }, icon("plus"), "Take exam")),
+    exs.length ? h("div.list", exs.slice(0, 12).map(exRow)) : h("p.small.muted", { style: { margin: "0 2px 10px" } }, "No exam taken yet."));
+  // chapters
+  const done = chs.filter(c => c.done_on).length, skip = chs.filter(c => c.skip && !c.done_on).length, left = chs.length - done - skip;
+  const save = async (c, patch) => { await api.update("student_chapters", `id=eq.${c.id}`, patch); rerender(); };
+  const chRow = c => h("div.li", { style: c.skip && !c.done_on ? { opacity: .55 } : {} },
+    h("button.note-tick" + (c.done_on ? ".on" : ""), { type: "button", onclick: () => save(c, { done_on: c.done_on ? null : todayStr(), skip: false }) }, c.done_on ? "✓" : ""),
+    h("div.grow", h("b", { style: { textDecoration: c.skip && !c.done_on ? "line-through" : "" } }, c.title), h("div.small.muted", c.done_on ? "Finished " + fmtDate(c.done_on, { day: "numeric", month: "short" }) : c.skip ? "Skipped (not needed)" : "Left to teach")),
+    h("button.btn.small", { onclick: () => save(c, { skip: !c.skip, done_on: null }) }, c.skip ? "Teach" : "Skip"),
+    h("button.s-x", { type: "button", "aria-label": "Remove", onclick: async () => { if (await confirmBox("Remove chapter?", c.title, "Remove")) { await api.remove("student_chapters", `id=eq.${c.id}`); rerender(); } } }, "✕"));
+  const inp = h("textarea.input", { rows: 2, placeholder: "One chapter per line, e.g.\nCh-1 Physical quantities\nCh-2 Motion" });
+  const addCh = h("button.btn.small.primary", "Add");
+  addCh.onclick = busy(addCh, async () => { const lines = inp.value.split("\n").map(x => x.trim()).filter(Boolean); if (!lines.length) return; await api.insert("student_chapters", lines.map((t, i) => ({ student_id: s.id, title: t.slice(0, 120), sort: chs.length + i }))); rerender(); });
+  box.append(h("div.section-title", h("h2", "Chapters"), chs.length ? h("span.small.muted", `${done} done · ${left} left · ${skip} skipped`) : null),
+    chs.length ? h("div.bar", { style: { marginBottom: "8px" } }, h("i", { style: { width: Math.round(done / Math.max(1, chs.length - skip) * 100) + "%", background: "var(--green)" } })) : null,
+    chs.length ? h("div.list", chs.map(chRow)) : null,
+    h("div.card", { style: { marginTop: "8px" } }, inp, h("div", { style: { marginTop: "6px", textAlign: "right" } }, addCh)));
+  return box;
 }

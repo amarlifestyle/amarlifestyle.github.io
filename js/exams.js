@@ -8,15 +8,15 @@ export const EXAM_KINDS = {
   ct: ["📝", "CT"], lab: ["🧪", "Lab report"], assignment: ["📄", "Assignment"], exam: ["🎓", "Exam"],
   paper: ["🖨️", "Question paper"], checking: ["✍️", "Script checking"], result: ["📊", "Result submit"],
   delivery: ["📦", "Delivery"], payment: ["💰", "Payment"], meeting: ["🤝", "Meeting"],
-  report: ["📑", "Report"], presentation: ["📽️", "Presentation"],
+  report: ["📑", "Report"], presentation: ["📽️", "Presentation"], tuition: ["👨‍🏫", "Tuition exam"],
   appointment: ["🩺", "Appointment"], fee: ["🏫", "School fee"], shopping: ["🛒", "Shopping"], occasion: ["🎉", "Occasion"],
   other: ["📌", "Other"],
 };
 // each kind of person gets the deadlines that fit their day
 const ROLE_DEADLINES = {
-  school: { tab: "📝 Exams", sub: "Class tests & exams", add: "Add CT / exam", kinds: ["ct", "exam", "assignment", "other"], eg: "e.g. Physics CT — chapter 3" },
-  student: { tab: "📝 Exams", sub: "CT, lab reports & exams", add: "Add CT / lab report / exam", kinds: ["ct", "lab", "assignment", "exam", "presentation", "other"], eg: "e.g. CT-2: Kinematics" },
-  teacher: { tab: "📋 Exam work", sub: "Question papers, checking & results", add: "Add exam work", kinds: ["paper", "checking", "result", "exam", "meeting", "other"], eg: "e.g. Class 9 Physics question paper" },
+  school: { tab: "📝 Exams", sub: "Class tests & exams", add: "Add CT / exam", kinds: ["ct", "exam", "assignment", "tuition", "other"], eg: "e.g. Physics CT — chapter 3" },
+  student: { tab: "📝 Exams", sub: "CT, lab reports & exams", add: "Add CT / lab report / exam", kinds: ["ct", "lab", "assignment", "exam", "presentation", "tuition", "other"], eg: "e.g. CT-2: Kinematics" },
+  teacher: { tab: "📋 Exam work", sub: "Question papers, checking & results", add: "Add exam work", kinds: ["paper", "checking", "result", "exam", "tuition", "meeting", "other"], eg: "e.g. Class 9 Physics question paper" },
   business: { tab: "📦 Deadlines", sub: "Deliveries, payments & meetings", add: "Add deadline", kinds: ["delivery", "payment", "meeting", "report", "other"], eg: "e.g. 50 pcs order to Rahim Traders" },
   job: { tab: "📌 Deadlines", sub: "Reports, meetings & presentations", add: "Add deadline", kinds: ["report", "meeting", "presentation", "exam", "other"], eg: "e.g. Monthly sales report" },
   homemaker: { tab: "🗓️ Reminders", sub: "Appointments, fees & occasions", add: "Add reminder", kinds: ["appointment", "fee", "payment", "shopping", "occasion", "other"], eg: "e.g. Doctor appointment — Ammu" },
@@ -146,7 +146,7 @@ export function marksSheet(e) {
     },
   });
 }
-const MARKABLE = ["ct", "exam", "lab", "assignment", "presentation"];
+const MARKABLE = ["ct", "exam", "lab", "assignment", "presentation", "tuition"];
 // results by course + the ones still waiting for marks
 function resultsBlock(all) {
   const now = Date.now();
@@ -177,7 +177,7 @@ function resultsBlock(all) {
 }
 
 // ---------- calendar view
-const KIND_COLOR = { ct: "var(--amber)", lab: "var(--cyan)", assignment: "var(--pink)", exam: "var(--red)", presentation: "var(--green)" };
+const KIND_COLOR = { tuition: "var(--brand)", ct: "var(--amber)", lab: "var(--cyan)", assignment: "var(--pink)", exam: "var(--red)", presentation: "var(--green)" };
 const shortKind = e => /quiz/i.test(e.title) ? "Quiz" : ({ ct: "CT", lab: "Lab", assignment: "Assign.", exam: "Exam", presentation: "Present." }[e.kind] || EXAM_KINDS[e.kind]?.[1] || "Due");
 let calMonth = null; // YYYY-MM-01 shown in the calendar
 async function examCalendar(all, openSheet) {
@@ -203,12 +203,12 @@ async function examCalendar(all, openSheet) {
       items.slice(0, 2).map(e => h("span.cal-chip" + (e.done ? ".done" : "") + (e.important ? ".imp" : "") + (e.done || new Date(e.due_at) <= new Date() ? ".over" : ""), { style: { "--k": e.important ? "#F87171" : KIND_COLOR[e.kind] || "var(--brand)" } }, (e.important ? "★" : "") + (e.course ? e.course.split("/")[0].trim() : shortKind(e)))),
       items.length > 2 ? h("span.cal-more", `+${items.length - 2}`) : null,
       ev.length ? h("i.cal-ev", { title: ev.map(x => x.title).join(", ") }) : null);
-    if (items.length || ev.length) c.onclick = () => sheet(fmtDate(ds, { weekday: "long", day: "numeric", month: "long" }), [
+    c.onclick = () => sheet(fmtDate(ds, { weekday: "long", day: "numeric", month: "long" }), [
       ev.length ? h("div.small.muted", { style: { marginBottom: "8px" } }, ev.map(x => "📌 " + x.title).join(" · ")) : null,
       items.length ? h("div.list", items.map(e => h("button.li" + (e.done || new Date(e.due_at) <= new Date() ? ".over" : ""), { type: "button", style: { textAlign: "left" }, onclick: () => { [...document.querySelectorAll(".backdrop")].pop()?.click(); setTimeout(() => openSheet(e), 240); } },
         h("div.ic", EXAM_KINDS[e.kind]?.[0] || "📌"), h("div.grow", h("b", { style: { textDecoration: e.done ? "line-through" : "" } }, e.title),
           h("div.small.muted", [shortKind(e), e.course, new Date(e.due_at).toLocaleTimeString("en-GB", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Dhaka" })].filter(Boolean).join(" · ")))))) : null],
-      { actions: close => [h("button.btn.block", { onclick: () => close() }, "Close")] });
+      { actions: close => [h("button.btn", { onclick: () => close() }, "Close"), ...(ds >= today ? [h("button.btn.primary", { onclick: () => { close(); setTimeout(() => examSheet({ due_at: `${ds}T04:00:00Z` }), 240); } }, icon("plus"), "Add on this day")] : [])] });
     cells.push(c);
   }
   const monthName = new Date(Date.UTC(y, mo - 1, 1)).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
@@ -236,7 +236,7 @@ export function examSheet(e) {
   const seg = h("div.row.wrap", { style: { gap: "6px" } });
   const drawSeg = () => seg.replaceChildren(...Object.entries(EXAM_KINDS).filter(([k]) => R.kinds.includes(k) || k === kind).map(([k, [ic, l]]) => h("button.chip" + (k === kind ? ".on" : ""), { type: "button", onclick: () => { kind = k; drawSeg(); } }, ic, " ", l)));
   drawSeg();
-  const d0 = e ? new Date(new Date(e.due_at).getTime() + 6 * 3600e3) : null;
+  const d0 = e?.due_at ? new Date(new Date(e.due_at).getTime() + 6 * 3600e3) : null;
   const title = h("input.input", { value: e?.title || "", placeholder: R.eg, maxlength: "120" });
   const course = h("input.input", { value: e?.course || "", placeholder: "optional", maxlength: "60" });
   const date = h("input.input", { type: "date", value: d0 ? d0.toISOString().slice(0, 10) : addDays(todayStr(), 3) });
@@ -247,7 +247,7 @@ export function examSheet(e) {
   let important = !!e?.important;
   const imp = h("button.imp-tog" + (important ? ".on" : ""), { type: "button", onclick: () => { important = !important; imp.classList.toggle("on", important); } },
     icon("flag"), h("span", h("b", "Important exam"), h("small", "Semester final / main exam — reminds you every time you open the app, from 3 days before")), h("i.sw"));
-  sheet(e ? "Edit" : R.add, [
+  sheet(e?.id ? "Edit" : R.add, [
     h("label.f", h("span", "Type"), seg), h("label.f", h("span", "Title"), title), isStudy() ? h("label.f", h("span", myRoles()[0] === "teacher" ? "Class / subject" : "Course"), course) : h("label.f", h("span", "With / where (optional)"), course),
     h("div.grid2", h("label.f", h("span", "Due date"), date), h("label.f", h("span", "Time"), time)),
     h("label.f", h("span", "Notes"), note),
@@ -258,13 +258,13 @@ export function examSheet(e) {
       save.onclick = busy(save, async () => {
         if (!title.value.trim()) throw new Error("Write a title.");
         const due = new Date(`${date.value}T${time.value || "10:00"}:00+06:00`);
-        if (!e && due < new Date()) throw new Error("Pick a time in the future.");
+        if (!e?.id && due < new Date()) throw new Error("Pick a time in the future.");
         const row = { kind, title: title.value.trim(), course: course.value.trim() || null, due_at: due.toISOString(), note: note.value.trim() || null, important };
-        if (e) await api.update("exams", `id=eq.${e.id}`, row); else await api.insert("exams", { ...row, user_id: api.userId() });
+        if (e?.id) await api.update("exams", `id=eq.${e.id}`, row); else await api.insert("exams", { ...row, user_id: api.userId() });
         toast("Saved ✓ — reminders are set", "ok"); close(true); rerender();
       });
       const out = [h("button.btn", { onclick: () => close(null) }, "Cancel"), save];
-      if (e) {
+      if (e?.id) {
         const done = h("button.btn", e.done ? "Undo" : "✓ " + doneWord(e.kind));
         done.onclick = busy(done, async () => { close(true); await markExamDone(e, !e.done); });
         const del = h("button.btn.danger", { "aria-label": "Delete" }, icon("trash"));

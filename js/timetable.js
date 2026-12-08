@@ -128,6 +128,12 @@ route("schedule", async (page, key = "university", dayArg) => {
     h("button.btn.small", { onclick: () => photoImport(tab) }, "📷 From a photo (AI)"),
     h("button.btn.small.primary", { onclick: () => itemSheet(tab, null, kind === "meal" ? [] : [dow]) }, icon("plus"), "Add"));
   page.append(tools);
+  if (kind === "university" && !tab.virtual) {
+    const on = tab.merge === "weekly" || tab.merge === "today";
+    const sw = h("button.btn.block" + (on ? "" : ".primary"), { style: { marginBottom: "8px" } }, on ? "⏸ Turn OFF all university classes" : "▶ Turn classes back ON");
+    sw.onclick = busy(sw, async () => { await setUniClasses(!on); rerender(); });
+    page.append(h("div.card", { style: on ? {} : { borderColor: "var(--amber)" } }, h("b", on ? "🎓 Classes are ON" : "⏸ Classes are OFF"), h("p.small.muted", on ? "Every class comes to your routine as a task." : "No class tasks come until you turn them on (vacation / exam break)."), sw));
+  }
   if (kind !== "meal" && !tab.virtual) {
     const cur = MERGE.find(m => m[0] === (tab.merge === "today" ? "weekly" : tab.merge || "none"));
     page.append(h("button.card.small", { onclick: () => mergeSheet(tab, rerender), style: { width: "100%", textAlign: "left", cursor: "pointer", padding: "8px 12px" } },
@@ -486,4 +492,15 @@ export async function shareSwitch() {
   });
   draw();
   return b;
+}
+
+// all university classes off (vacation / exam break) until turned on again — by the switch or by asking the AI
+export async function setUniClasses(on) {
+  await loadTabs();
+  const tab = TABS.find(t => t.kind === "university");
+  if (!tab) throw new Error("No University tab yet.");
+  await api.update("timetable_tabs", `id=eq.${tab.id}`, { merge: on ? "weekly" : "none" });
+  tab.merge = on ? "weekly" : "none";
+  await loadTabs(); await syncWeekly();
+  toast(on ? "University classes are ON again ✓" : "All university classes are OFF until you turn them on ✓", "ok");
 }

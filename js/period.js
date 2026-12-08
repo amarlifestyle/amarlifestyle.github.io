@@ -120,6 +120,9 @@ async function render(page, { from, to, title, sub, aiKey, aiAsk, back = "#/repo
     D.fin.length <= 120 ? h("table.doc-t", { style: { marginTop: "10px" } }, h("thead", h("tr", h("th", "Date"), h("th", "Details"), h("th", { style: { textAlign: "right" } }, "Money"))),
       h("tbody", D.fin.map(r => h("tr", h("td", fmtDate(r.entry_date)), h("td", r.category, r.note ? " — " + r.note : "", r.edit_count ? " *" : ""), h("td", { style: { textAlign: "right" } }, (r.kind === "income" ? "+" : "−") + money(+r.amount)))))) : h("p.small.muted", `${D.fin.length} entries — see Money.`)));
   if (D.pays.length) part("tuition", "Tuition fees", h("div", D.students.filter(s => D.pays.some(p => p.student_id === s.id)).map(s => kv(s.name, money(D.pays.filter(p => p.student_id === s.id && !p.cleared).reduce((a, p) => a + +p.amount, 0))))));
+  if (D.exams.length) { const K = { tuition: "Tuition exams", lab: "Lab reports", exam: "Exams", ct: "Quizzes / CT", assignment: "Assignments", presentation: "Presentations" };
+    const cnt = Object.entries(K).map(([k, l]) => [l, D.exams.filter(e => e.kind === k && e.done).length, D.exams.filter(e => e.kind === k).length]).filter(x => x[2]);
+    if (cnt.length) part("examcount", "Exams done — count", h("div", cnt.map(([l, d, n]) => kv(l, `${d} / ${n}`, d === n ? ".ok" : "")))); }
   if (D.exams.length) part("exams", "Exams & deadlines", h("div", D.exams.map(e => kv(e.title + (e.course ? " · " + e.course : ""), e.done ? "✓ Done" : "Open", e.done ? ".ok" : ".bad"))));
   if (D.prayers) part("prayer", "🕌 Prayers", h("div.doc-grid", ["fajr", "dhuhr", "asr", "maghrib", "isha"].map(k => kv(k[0].toUpperCase() + k.slice(1), `${D.prayers.filter(p => p.prayer === k && p.status === "prayed").length}/${D.nDays}`))));
   if (D.habitLines.length) part("habits", "Habits", h("div", D.habitLines.map(x => kv(x.name, `${x.n}×${x.cost ? " · " + money(x.cost) : ""}`, ".bad"))));

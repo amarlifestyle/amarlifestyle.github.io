@@ -391,7 +391,7 @@ const YES = /^\s*(হ্যাঁ|হ্যা|হা|হুম|জি|ঠিক
 
 export function askSheet(opts = {}) {
   const q = h("textarea.input", { placeholder: "Ask or tell AI what to do…", maxlength: "800", style: { minHeight: "56px" } });
-  const out = h("div");
+  let out = h("div"); const thread = h("div.ai-thread"); // chat: every question and answer stays on screen
   const history = [];
   let photo = null, pending = null;
   const thumb = h("div");
@@ -459,15 +459,26 @@ export function askSheet(opts = {}) {
   const issue = (kind, asked, note) => api.rpc("report_ai_issue", { p_kind: kind, p_asked: String(asked || "").slice(0, 500), p_note: String(note || "").slice(0, 500) }).catch(() => {});
   const ask = async ({ text, audio }) => {
     if (!audio && !photo && pending && YES.test(text || "")) { q.value = ""; await pending(); return; }
+    out = h("div.ai-a"); thread.append(h("div.ai-q", text || (audio ? "🎙️ (voice)" : "") + (photo ? " 📷" : "")), out); q.value = "";
     out.replaceChildren(h("div.ai-think", h("i"), h("i"), h("i"), h("span", photo ? "Reading photo…" : audio ? "Listening…" : "Thinking…")));
     lastQ = text || (audio ? "[voice]" : "") + (photo ? " [photo]" : "");
+    // "turn off / on all university classes" — done here, after a yes
+    const uni = /(university|varsity|uni|ভার্সিটি|ইউনিভার্সিটি|বিশ্ববিদ্যালয়)/i.test(text || "") && /(class|ক্লাস)/i.test(text || "");
+    const offW = /(off|বন্ধ|অফ|pause|stop)/i.test(text || ""), onW = /(\bon\b|চালু|অন|start|resume)/i.test(text || "");
+    if (uni && (offW || onW) && !audio && !photo) {
+      const turnOn = onW && !offW;
+      const yes = h("button.btn.primary", turnOn ? "Yes, turn ON" : "Yes, turn OFF");
+      yes.onclick = busy(yes, async () => { const { setUniClasses } = await import("./timetable.js"); await setUniClasses(turnOn); out.replaceChildren(h("p", turnOn ? "✅ University classes are ON again." : "✅ All university classes are OFF. Tell me “ক্লাস চালু করো” when you want them back.")); });
+      out.replaceChildren(h("div.card", h("p", turnOn ? "Turn all university classes back ON? They will come to your routine as tasks again." : "Turn OFF all university classes? No class tasks will come until you ask to turn them on."), h("div.row", { style: { gap: "8px" } }, h("button.btn", { onclick: () => out.replaceChildren(h("p.small.muted", "Cancelled — nothing changed.")) }, "No"), yes)));
+      return;
+    }
     const c = await gather();
     const en = text && /[A-Za-z]/.test(text) && !/[\u0980-\u09FF]/.test(text);
     const r = await api.ai("ask", { question: en ? `${text}\n\n(Reply in English.)` : (text || ""), audio: audio || null, image: photo ? { mime: photo.mime, data: photo.data } : null, ctx: c.forAi, history: history.slice(-6), today: todayStr() });
     if (r.heard) { q.value = r.heard; lastQ = r.heard; }
     history.push({ role: "user", text: r.heard || text || (photo ? "[photo]" : "") }, { role: "ai", text: (r.answer || "").slice(0, 400) + ((r.actions || []).length ? ` [proposed ${(r.actions || []).length} changes]` : "") });
     photo = null; thumb.replaceChildren();
-    showPlan(r, c);
+    showPlan(r, c); setTimeout(() => out.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50);
   };
   // speak → words appear in the box → fix if needed → Send (nothing happens before Send)
   const voice = dictation(q, { transcribe: audio => api.ai("transcribe", { audio }), label: "Tap and speak" });
@@ -483,9 +494,9 @@ export function askSheet(opts = {}) {
   const guide = h("div", h("div.row.between", { style: { margin: "0 0 6px" } }, h("b.small", "What AI can do"), h("span.small.faint", "tap for an example")), grid,
     h("p.small.muted", { style: { margin: "6px 0 10px" } }, "Type, speak (Bangla or English) or add a photo. Nothing changes until you confirm."));
   const tipsFold = h("details.ai-fold", h("summary", "Today's advice"), coachBox());
-  return sheet("AI Assistant", [
+  return sheet("AI Chat", [
     guide,
-    q, voice, h("div.row", { style: { gap: "8px", marginTop: "6px" } }, photoBtn, fileIn), thumb, out, tipsFold], {
+    thread, q, voice, h("div.row", { style: { gap: "8px", marginTop: "6px" } }, photoBtn, fileIn), thumb, tipsFold], {
     actions: close => {
       const go = h("button.btn.primary", "Send");
       go.onclick = busy(go, async () => {

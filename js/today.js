@@ -442,8 +442,15 @@ export function openTimer() {
   pBox.append(chips, h("div.grid2", { style: { marginTop: "8px" } }, h("label.f.mb0", h("span", "Focus (min)"), wIn), h("label.f.mb0", h("span", "Break (min)"), bIn)));
   pBox.style.display = "none";
   const seg = h("div.seg", [["free", "⏱️ Free timer"], ["pomo", "🍅 Pomodoro"]].map(([k, l]) => h("button" + (k === mode ? ".on" : ""), { type: "button", onclick: e => { mode = k; seg.querySelectorAll("button").forEach(b => b.classList.toggle("on", b === e.currentTarget)); pBox.style.display = k === "pomo" ? "" : "none"; } }, l)));
+  // which subject? tap one (from the Syllabus subjects, or type a new one)
+  const subj = h("div.row.wrap", { style: { gap: "6px", marginTop: "-4px", marginBottom: "10px" } });
+  api.select("syl_subjects", "select=name&order=sort").then(r => {
+    const names = [...new Set([...(r || []).map(x => x.name), ...(api.LS.get("al_study_subj") || [])])].slice(0, 12);
+    subj.replaceChildren(...names.map(n => h("button.chip", { type: "button", onclick: e => { title.value = "Study: " + n; cat.value = cats.includes("Study + Class") ? "Study + Class" : cat.value; subj.querySelectorAll(".chip").forEach(c => c.classList.remove("on")); e.currentTarget.classList.add("on"); } }, n)));
+  }).catch(() => {});
+  title.addEventListener("change", () => { const m = title.value.match(/^study:\s*(.+)$/i); if (m) api.LS.set("al_study_subj", [...new Set([m[1].trim(), ...(api.LS.get("al_study_subj") || [])])].slice(0, 8)); });
   return sheet("⏱️ Timer", [
-    h("label.f", h("span", "What are you doing?"), title), seg, h("div", { style: { height: "10px" } }), pBox,
+    h("label.f", h("span", "What are you doing?"), title), h("div.small.muted", "Subject"), subj, seg, h("div", { style: { height: "10px" } }), pBox,
     h("details.ai-fold", h("summary", "Category"), h("div", { style: { marginTop: "8px" } }, cat)),
   ], {
     actions: close => {

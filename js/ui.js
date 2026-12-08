@@ -302,16 +302,18 @@ export const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 export function dhakaIso(day, hhmm) { return new Date(`${day}T${hhmm}:00+06:00`).toISOString(); }
 
 // ---------- charts (plain SVG)
-export function barChart(items, { height = 150, color = "var(--brand)", fmt = v => v } = {}) {
+export function barChart(items, { height = 150, color = "var(--brand)", fmt = v => v, onTap = null } = {}) {
   const max = Math.max(1, ...items.map(i => Math.abs(i.v)));
   const w = 320, bw = w / items.length, base = height - 22;
   const bars = items.map((it, i) => {
     const bh = Math.max(it.v ? 2 : 0, Math.abs(it.v) / max * (base - 14));
     const y = it.v >= 0 ? base - bh : base;
-    return `<rect x="${i * bw + bw * 0.18}" y="${y}" width="${bw * 0.64}" height="${bh}" rx="3" fill="${it.v < 0 ? "var(--red)" : (it.c || color)}"><title>${it.l}: ${fmt(it.v)}</title></rect>` +
+    return (onTap ? `<rect data-i="${i}" x="${i * bw}" y="0" width="${bw}" height="${base}" fill="transparent" style="cursor:pointer"/>` : "") + `<rect data-i="${i}" x="${i * bw + bw * 0.18}" y="${y}" width="${bw * 0.64}" height="${bh}" rx="3" fill="${it.v < 0 ? "var(--red)" : (it.c || color)}"><title>${it.l}: ${fmt(it.v)}</title></rect>` +
       (it.l && (items.length <= 12 || i % Math.ceil(items.length / 8) === 0) ? `<text x="${i * bw + bw / 2}" y="${height - 6}" font-size="9" text-anchor="middle" fill="var(--faint)">${it.l}</text>` : "");
   }).join("");
-  return h("div.chart", { html: `<svg viewBox="0 0 ${w} ${height}" role="img" aria-label="Bar chart"><line x1="0" x2="${w}" y1="${base}" y2="${base}" stroke="var(--line2)"/>${bars}</svg>` });
+  const el = h("div.chart", { html: `<svg viewBox="0 0 ${w} ${height}" role="img" aria-label="Bar chart"><line x1="0" x2="${w}" y1="${base}" y2="${base}" stroke="var(--line2)"/>${bars}</svg>` });
+  if (onTap) el.addEventListener("click", e => { const i = e.target.closest?.("[data-i]")?.dataset.i; if (i != null) onTap(items[+i], +i); });
+  return el;
 }
 export function donut(parts, { size = 150, center = "" } = {}) {
   const total = parts.reduce((s, p) => s + p.v, 0) || 1;

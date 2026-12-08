@@ -1273,3 +1273,20 @@ body.pin-ask #app { filter: blur(18px); pointer-events: none; }
 
 .li.my-cls{background:color-mix(in srgb,#2DD4BF 14%,var(--card,transparent));border-left:4px solid #2DD4BF!important}
 .badge.my{background:#2DD4BF;color:#04201c;font-weight:700}
+
+.ai-thread{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
+.ai-q{align-self:flex-end;max-width:85%;background:var(--brand);color:#04201c;padding:8px 12px;border-radius:14px 14px 4px 14px;font-weight:500;white-space:pre-wrap}
+.ai-a{align-self:stretch}
+
+.land-hero{text-align:center;padding:34px 16px 26px;margin:0 -16px 6px;background:radial-gradient(120% 70% at 50% 0%,rgba(45,212,191,.22),transparent 70%)}
+.land-tag{display:inline-block;font-size:12px;font-weight:600;color:#2DD4BF;border:1px solid rgba(45,212,191,.35);background:rgba(45,212,191,.08);padding:5px 12px;border-radius:999px;margin-bottom:16px}
+.land-hero h1{font-size:30px;line-height:1.15;letter-spacing:-.8px;margin:0 0 12px;font-weight:800}
+.land-hero h1 span{background:linear-gradient(90deg,#2DD4BF,#5EEAD4);-webkit-background-clip:text;background-clip:text;color:transparent}
+.land-hero p{color:var(--muted);margin:0 auto 22px;max-width:420px;font-size:15.5px;line-height:1.55}
+.land-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:420px;margin:22px auto 0}
+.land-stats div{background:var(--card);border:1px solid var(--line,rgba(255,255,255,.08));border-radius:14px;padding:10px 6px}
+.land-stats b{display:block;font-size:20px;color:#2DD4BF}.land-stats span{font-size:11.5px;color:var(--muted)}
+.land-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.land-feat{background:var(--card);border:1px solid var(--line,rgba(255,255,255,.08));border-radius:16px;padding:14px}
+.land-feat b{display:block;font-size:14.5px;margin:10px 0 4px}.land-feat p{margin:0;font-size:12.5px;color:var(--muted);line-height:1.45}
+.land-ic{width:36px;height:36px;border-radius:11px;display:flex;align-items:center;justify-content:center;background:rgba(45,212,191,.12);color:#2DD4BF}

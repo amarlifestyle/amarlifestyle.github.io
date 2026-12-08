@@ -41,7 +41,8 @@ function levelLadder(dp) { // Bronze → Diamond, where you are now
 export function statCharts(s) {
   const parts = Object.entries(s.hours30 || {}).map(([c, v]) => ({ l: c, v: Number(v), c: catColor(c), fmt: v + "h" }));
   return [
-    h("div.card", h("h3", "DP — last 30 days"), barChart(s.daily.map(d => ({ l: d.day.slice(8), v: d.dp })))),
+    h("div.card", h("h3", "DP — last 30 days"), barChart(s.daily.map(d => ({ l: d.day.slice(8), v: d.dp, day: d.day })), { onTap: it => { location.hash = "#/day/" + it.day; } }), h("p.hint.mb0", "Tap a bar to see that day.")),
+    studyCard(),
     parts.length ? h("div.card", h("h3", "Where your time went (30 days)"), donut(parts, { center: parts.reduce((a, p) => a + p.v, 0).toFixed(0) + "h" })) : null,
     s.months?.length ? h("div.card", h("h3", "DP by month (this year)"), barChart((() => { const y = todayStr().slice(0, 4), cur = todayStr().slice(0, 7), by = Object.fromEntries(s.months.map(m => [m.month, m.dp]));
       return ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"].map((l, i) => { const k = `${y}-${String(i + 1).padStart(2, "0")}`; return { l, v: by[k] || 0, c: k === cur ? "var(--brand)" : "color-mix(in srgb, var(--brand) 45%, transparent)" }; }); })(), { color: "var(--brand)" })) : null,
@@ -64,7 +65,7 @@ route("me", async page => {
     page.append(h("button.btn.block", { style: { marginBottom: "12px" }, onclick: () => openDiary(pq) }, pq.length ? "📖 My diary" : "📖 My diary — write your first page")); }
   page.append(h("div.hero", { style: { flexDirection: "column", alignItems: "stretch" } },
     h("div.row.between", h("span.level-pill", icon("medal"), `${lv.name} · this month`), h("span.small.muted", new Date().toLocaleDateString("en-GB", { month: "long", year: "numeric" }))),
-    h("div", h("span.big", s.month_dp), h("span.muted", " DP points")),
+    h("div.row.between", h("div", h("span.big", s.month_dp), h("span.muted", " DP points")), (() => { const pill = h("button.level-pill", { type: "button", style: { cursor: "pointer" }, onclick: () => document.getElementById("task-record")?.scrollIntoView({ behavior: "smooth", block: "center" }) }, "✅ …% tasks done"); window.__taskPill = pill; return pill; })()),
     h("div.bar", h("i", { style: { width: Math.max(0, Math.min(1, prog)) * 100 + "%" } })),
     h("div.small.muted", lv.next ? `${lv.next_min - s.month_dp} DP to ${lv.next} · resets on the 1st` : "Diamond — top level! 💎"),
     levelLadder(s.month_dp)));
@@ -84,12 +85,13 @@ route("me", async page => {
   page.append(h("div.list",
     h("a.li", { href: "#/life" }, h("div.ic", icon("heart")), h("div.grow", h("b", "Sleep, water, habits & diary")), icon("chev", "chev"))));
   // lifetime task record: done / marked not done / left unmarked
-  { const card = h("div.card", { style: { marginBottom: "12px" } }, h("div.small.muted", "My task record · all time"), h("div.small.muted", "Loading…"));
+  { const card = h("div.card", { id: "task-record", style: { marginBottom: "12px" } }, h("div.small.muted", "My task record · all time"), h("div.small.muted", "Loading…"));
     page.append(card);
     api.select("tasks", "select=status&day=lt." + todayStr()).then(r => {
       const n = r.length, c = k => r.filter(x => k.includes(x.status)).length;
       const done = c(["completed", "late_completed"]), late = c(["late_completed"]), nd = c(["not_completed"]), miss = c(["missed"]);
       const pc = v => n ? Math.round(v / n * 100) : 0;
+      if (window.__taskPill) window.__taskPill.textContent = `✅ ${pc(done)}% tasks done`;
       const row = (lab, v, col) => h("div", { style: { margin: "8px 0" } }, h("div.row.between", h("span", lab), h("b", pc(v) + "%", h("span.small.muted", "  (" + v + ")"))), h("div.bar", h("i", { style: { width: pc(v) + "%", background: col } })));
       card.replaceChildren(h("div.small.muted", "My task record · all time"),
         h("div", h("span.big", pc(done) + "%"), h("span.muted", " of my tasks completed")),
@@ -285,4 +287,19 @@ async function openDiary(pq) {
     if (hit && +hit.dataset.k !== want) toast("No page that day — showing the nearest one before it");
   };
   sheet("My diary", [h("label.f", h("span", "Go to a date"), pick), await diaryWriter(), ...pages]);
+}
+
+// study time per day (last 30 days) — is it going up or down?
+function studyCard() {
+  const card = h("div.card", h("h3", "📚 Study time — last 30 days"), h("p.small.muted", "Loading…"));
+  const from = addDays(todayStr(), -29);
+  api.select("tasks", `select=day,start_at,end_at,category,status,done_pct&day=gte.${from}&status=in.(completed,late_completed)&category=ilike.*study*`).then(r => {
+    const by = {}; r.forEach(t => { by[t.day] = (by[t.day] || 0) + Math.max(0, (new Date(t.end_at) - new Date(t.start_at)) / 60000) * ((t.done_pct ?? 100) / 100); });
+    const days = [...Array(30)].map((_, i) => addDays(from, i));
+    const v = days.map(d => Math.round((by[d] || 0) / 6) / 10);
+    const a = v.slice(0, 15).reduce((x, y) => x + y, 0), b = v.slice(15).reduce((x, y) => x + y, 0);
+    const trend = !a && !b ? "No study time yet." : b > a * 1.05 ? `📈 Going up — ${b.toFixed(1)}h in the last 15 days vs ${a.toFixed(1)}h before.` : b < a * 0.95 ? `📉 Going down — ${b.toFixed(1)}h in the last 15 days vs ${a.toFixed(1)}h before.` : `➡️ About the same — ${b.toFixed(1)}h vs ${a.toFixed(1)}h.`;
+    card.replaceChildren(h("h3", "📚 Study time — last 30 days"), barChart(days.map((d, i) => ({ l: d.slice(8), v: v[i], day: d })), { color: "var(--cyan)", fmt: x => x + "h", onTap: it => { location.hash = "#/day/" + it.day; } }), h("p.small.mb0", trend));
+  }).catch(() => { card.lastChild.textContent = "Couldn't load right now."; });
+  return card;
 }
