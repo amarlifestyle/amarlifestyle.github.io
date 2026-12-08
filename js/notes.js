@@ -1,7 +1,7 @@
 /* © 2026 Musfiqur Rahman. All rights reserved. Unauthorized copying is prohibited. Proprietary — see LICENSE. */
 // Amar Lifestyle — Notes: quick important things for today; kept by day, reminded until done or removed.
 import * as api from "./api.js";
-import { h, icon, toast, busy, todayStr, fmtDate, swipeAway } from "./ui.js";
+import { h, icon, toast, busy, sheet, todayStr, fmtDate, swipeAway } from "./ui.js";
 import { route, rerender, backbar } from "./app.js";
 
 // one note line. Ticking it done moves it to History (it leaves the open list); ✕ removes it, with Undo.
@@ -29,7 +29,8 @@ function row(n, after, { history = false, dateLabel = null } = {}) {
   el.dataset.id = n.id; el.dataset.sort = n.sort ?? 0;
   const grip = n.done ? null : h("span.note-grip", { "aria-label": "Drag to move", title: "Hold and drag to move" }, "⋮⋮");
   if (grip) dragSort(grip, el, after);
-  el.append(...[grip, tick, h("div.note-t", n.text, history && n.done && n.done_at ? h("div.small.muted", "✓ " + fmtDate(n.done_at.slice(0, 10), { day: "numeric", month: "short" })) : dateLabel ? h("div.small.muted", dateLabel) : null), del].filter(Boolean));
+  const editNote = () => { const ta = h("textarea.input", { rows: 4 }, n.text); ta.value = n.text; sheet("Edit note", [ta], { actions: close => { const sv = h("button.btn.primary", "Save"); sv.onclick = busy(sv, async () => { const v = ta.value.trim(); if (!v) return; await api.update("notes", `id=eq.${n.id}`, { text: v }); n.text = v; close(true); after(); }); return [h("button.btn", { onclick: () => close(null) }, "Cancel"), sv]; } }); setTimeout(() => ta.focus(), 200); };
+  el.append(...[grip, tick, h("div.note-t", { onclick: editNote, style: { cursor: "text" } }, n.text, history && n.done && n.done_at ? h("div.small.muted", "✓ " + fmtDate(n.done_at.slice(0, 10), { day: "numeric", month: "short" })) : dateLabel ? h("div.small.muted", dateLabel) : null), del].filter(Boolean));
   swipeAway(el, remove);
   return el;
 }
@@ -86,7 +87,6 @@ function adder(day, after) {
 
 // the 📝 button at the top opens this: today's notes, add by typing / voice / AI, and the history
 export async function openNotes() {
-  const { sheet } = await import("./ui.js");
   const day = todayStr();
   const list = h("div.note-list");
   const draw = async () => {

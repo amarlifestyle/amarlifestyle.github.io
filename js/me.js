@@ -1,7 +1,7 @@
 /* © 2026 Musfiqur Rahman. All rights reserved. Unauthorized copying is prohibited. Proprietary — see LICENSE. */
 // Amar Lifestyle — profile, stats, badges, heatmap, life tracking
 import * as api from "./api.js";
-import { h, icon, t, toast, sheet, busy, todayStr, addDays, fmtDate, barChart, donut, PALETTE } from "./ui.js";
+import { h, icon, t, toast, sheet, busy, confirmBox, todayStr, addDays, fmtDate, barChart, donut, PALETTE } from "./ui.js";
 import { route, store, catColor, rerender, backbar, ROLES, myRoles } from "./app.js";
 import { RELIGIONS } from "./prayer.js";
 
@@ -61,7 +61,7 @@ route("me", async page => {
     page.append(h("div.theme-row", sw)); }
   // owner's diary — all entries in one place (only accounts that have them)
   { const pq = api.LS.get("al_pq") || [];
-    page.append(h("button.btn.block", { style: { marginBottom: "12px" }, onclick: async () => { let pq2 = pq; try { pq2 = await api.select("personal_quotes", "select=label,short,body&order=id"); api.LS.set("al_pq", pq2); api.LS.set("al_pq_at", Date.now()); } catch {} sheet("My diary", [await diaryWriter(), ...[...pq2].sort((x, y) => { const k = l => { const m = l.match(/^(\d+) (\w{3}) (\d{4})/); return m ? +m[3] * 1e4 + "JanFebMarAprMayJunJulAugSepOctNovDec".indexOf(m[2]) / 3 * 100 + +m[1] : 9e9; }; return k(x.label) - k(y.label); }).map(q => h("div.diary-paper", h("div.diary-date", q.label), h("p.diary-full", q.body)))]); } }, pq.length ? "📖 My diary" : "📖 My diary — write your first page")); }
+    page.append(h("button.btn.block", { style: { marginBottom: "12px" }, onclick: () => openDiary(pq) }, pq.length ? "📖 My diary" : "📖 My diary — write your first page")); }
   page.append(h("div.hero", { style: { flexDirection: "column", alignItems: "stretch" } },
     h("div.row.between", h("span.level-pill", icon("medal"), `${lv.name} · this month`), h("span.small.muted", new Date().toLocaleDateString("en-GB", { month: "long", year: "numeric" }))),
     h("div", h("span.big", s.month_dp), h("span.muted", " DP points")),
@@ -258,4 +258,31 @@ async function diaryWriter() {
     catch { toast("Couldn't save — try again"); }
   } }, "Save to diary");
   return h("div", { style: { marginBottom: "14px" } }, h("div.diary-paper", h("div.diary-date", label + " · New page"), box), mic, h("div", { style: { marginTop: "8px" } }, save));
+}
+
+// diary: newest page first, jump to a date, remove a page
+const MON = "JanFebMarAprMayJunJulAugSepOctNovDec";
+const dKey = l => { const m = (l || "").match(/^(\d+) (\w{3}) (\d{4})/); return m ? +m[3] * 1e4 + (MON.indexOf(m[2]) / 3 + 1) * 100 + +m[1] : -1; };
+async function openDiary(pq) {
+  let list = pq;
+  try { list = await api.select("personal_quotes", "select=id,label,short,body&order=id"); api.LS.set("al_pq", list); api.LS.set("al_pq_at", Date.now()); } catch {}
+  list = [...list].sort((x, y) => dKey(y.label) - dKey(x.label));
+  const pages = list.map(q => {
+    const del = q.id ? h("button.s-x", { type: "button", "aria-label": "Remove page", style: { float: "right" } }, "🗑") : null;
+    const el = h("div.diary-paper", del, h("div.diary-date", q.label), h("p.diary-full", q.body));
+    el.dataset.k = dKey(q.label);
+    if (del) del.onclick = async () => {
+      if (!(await confirmBox("Remove this page?", q.label, "Remove"))) return;
+      try { await api.remove("personal_quotes", `id=eq.${q.id}`); el.remove(); api.LS.set("al_pq", (api.LS.get("al_pq") || []).filter(x => x.id !== q.id)); toast("Page removed", "ok"); } catch (e) { toast(e.message || "Couldn't remove", "bad"); }
+    };
+    return el;
+  });
+  const pick = h("input.input", { type: "date", style: { marginBottom: "10px" } });
+  pick.onchange = () => {
+    const [y, m, d] = pick.value.split("-").map(Number); const want = y * 1e4 + m * 100 + d;
+    const hit = pages.find(p => +p.dataset.k <= want && +p.dataset.k > 0) || pages[pages.length - 1];
+    hit?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (hit && +hit.dataset.k !== want) toast("No page that day — showing the nearest one before it");
+  };
+  sheet("My diary", [h("label.f", h("span", "Go to a date"), pick), await diaryWriter(), ...pages]);
 }

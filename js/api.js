@@ -188,10 +188,11 @@ async function cachedRead(path, run) {
 function pruneCache() { try { Object.keys(localStorage).filter(k => k.startsWith("al_c:")).slice(0, 40).forEach(k => localStorage.removeItem(k)); } catch {} }
 export let isStale = false;
 export const resetStale = () => { isStale = false; };
-const TASK_RPCS = new Set(["complete_task", "complete_task_pct", "unmark_task", "add_task", "emergency_task"]); // user changes only (not the daily housekeeping)
-export const rpc = (fn, args = {}) => (TASK_RPCS.has(fn) && forgetTasks(), READ_RPCS.has(fn))
+const TASK_RPCS = new Set(["start_timer", "stop_timer", "complete_task", "complete_task_pct", "unmark_task", "add_task", "emergency_task"]); // user changes only (not the daily housekeeping)
+// saved copies are dropped only AFTER the change reached the server — offline, the app keeps showing everything
+export const rpc = (fn, args = {}) => READ_RPCS.has(fn)
   ? cachedRead(`rpc/${fn}/${JSON.stringify(args)}`, () => req(`/rest/v1/rpc/${fn}`, { method: "POST", body: args }))
-  : req(`/rest/v1/rpc/${fn}`, { method: "POST", body: args });
+  : req(`/rest/v1/rpc/${fn}`, { method: "POST", body: args }).then(r => { if (TASK_RPCS.has(fn)) forgetTasks(); return r; });
 // always from the server (checks before saving, e.g. "does this time clash?") — never the saved copy
 export const selectFresh = (table, query = "") => req(`/rest/v1/${table}?${query}`);
 export const select = (table, query = "") => cachedRead(`${table}?${query}`, () => req(`/rest/v1/${table}?${query}`));
@@ -272,7 +273,14 @@ export const pendingOps = () => LS.get(QK, []);
 export const pendingMarks = () => pendingOps().filter(o => o.kind === "mark");
 export const pendingTasks = () => pendingOps().filter(o => o.kind === "task");
 function pushOp(op) { const q = pendingOps(); q.push({ ...op, at: op.at || new Date().toISOString() }); LS.set(QK, q); }
-export function queueMark(taskId, result, pct = 100) { pushOp({ kind: "mark", taskId, result, pct }); }
+export function queueMark(taskId, result, pct = 100) {
+  pushOp({ kind: "mark", taskId, result, pct });
+  // show the mark at once in the saved task lists (until it syncs)
+  try { Object.keys(localStorage).filter(k => k.startsWith("al_c:tasks?")).forEach(k => {
+    const v = JSON.parse(localStorage.getItem(k)); if (!Array.isArray(v)) return;
+    localStorage.setItem(k, JSON.stringify(v.map(t => t && t.id === taskId ? { ...t, status: result, done_pct: pct, done_at: new Date().toISOString() } : t)));
+  }); } catch {}
+}
 
 // try now; if there is no internet, save it for later. Returns { queued: true } when saved offline.
 export async function offlineSafe(op) {
