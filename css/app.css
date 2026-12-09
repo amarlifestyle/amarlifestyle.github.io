@@ -1349,3 +1349,13 @@ body.pin-ask #app { filter: blur(18px); pointer-events: none; }
 .diary-meta{display:grid;grid-template-columns:150px 1fr;gap:10px}
 .diary-edit{padding-top:14px}
 .diary-write{width:100%;min-height:46vh;border:0;outline:0;resize:vertical;background:transparent;font-family:Caveat,Atma,Kalam,"Noto Sans Bengali",cursive;font-size:23px;line-height:30px;color:inherit}
+
+/* notes: bigger grip, smooth drag, compact voice */
+.note-grip{width:30px;min-height:32px;display:flex;align-items:center;justify-content:center;margin-left:-8px;font-size:16px}
+.note{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.note.dragging{transition:none!important;box-shadow:0 10px 24px rgba(0,0,0,.45);opacity:.97}
+.note-dict{margin:6px 0 0;padding:4px 8px 4px 4px;border-radius:999px}
+.note-dict .dict-main{width:32px;height:32px}.note-dict .dict-main svg{width:16px;height:16px}
+.note-dict .dict-status{font-size:12.5px;font-weight:500}.note-dict .dict-wave{height:10px}
+.note-dict .dict-time{font-size:12px}.note-dict .dict-btn{min-height:30px;font-size:12.5px}
+.note-dict[data-state="idle"]{display:none}

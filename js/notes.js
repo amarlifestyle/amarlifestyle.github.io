@@ -37,34 +37,48 @@ function row(n, after, { history = false, dateLabel = null } = {}) {
 
 // hold ⋮⋮ and drag a note up or down; the new order is saved for that list
 function dragSort(grip, el, after) {
+  // hold the ⋮⋮ (or press-and-hold the note) and drag: the others slide out of the way smoothly
   grip.style.touchAction = "none";
-  grip.addEventListener("pointerdown", e => {
-    e.preventDefault(); e.stopPropagation();
+  const slide = (node, fromTop) => { const d = fromTop - node.getBoundingClientRect().top; if (!d) return; node.style.transition = "none"; node.style.transform = `translateY(${d}px)`; requestAnimationFrame(() => { node.style.transition = "transform .18s ease"; node.style.transform = ""; }); };
+  const start = (e, cap) => {
     const list = el.parentElement; if (!list) return;
-    const y0 = e.clientY; let base = y0;
-    el.classList.add("dragging"); grip.setPointerCapture?.(e.pointerId);
-    navigator.vibrate?.(10);
-    const move = ev => {
-      let dy = ev.clientY - base;
-      el.style.transform = `translateY(${dy}px)`;
+    const scroller = el.closest(".sheet-body, .sheet, .modal") || document.scrollingElement;
+    let base = e.clientY, lastY = e.clientY, raf = 0;
+    el.classList.add("dragging"); cap.setPointerCapture?.(e.pointerId); navigator.vibrate?.(10);
+    const step = () => {
+      let dy = lastY - base;
       const prev = el.previousElementSibling, next = el.nextElementSibling;
-      if (dy < 0 && prev?.classList.contains("note") && ev.clientY < prev.getBoundingClientRect().top + prev.offsetHeight / 2) {
-        list.insertBefore(el, prev); base -= prev.offsetHeight; dy = ev.clientY - base; el.style.transform = `translateY(${dy}px)`;
-      } else if (dy > 0 && next?.classList.contains("note") && ev.clientY > next.getBoundingClientRect().top + next.offsetHeight / 2) {
-        list.insertBefore(next, el); base += next.offsetHeight; dy = ev.clientY - base; el.style.transform = `translateY(${dy}px)`;
+      if (dy < 0 && prev?.classList.contains("note") && lastY < prev.getBoundingClientRect().top + prev.offsetHeight / 2) {
+        const t = prev.getBoundingClientRect().top; list.insertBefore(el, prev); base -= prev.offsetHeight; slide(prev, t);
+      } else if (dy > 0 && next?.classList.contains("note") && lastY > next.getBoundingClientRect().top + next.offsetHeight / 2) {
+        const t = next.getBoundingClientRect().top; list.insertBefore(next, el); base += next.offsetHeight; slide(next, t);
       }
+      el.style.transform = `translateY(${lastY - base}px) scale(1.02)`;
+      // near the top / bottom edge: scroll a little
+      const r = scroller.getBoundingClientRect ? scroller.getBoundingClientRect() : { top: 0, bottom: innerHeight };
+      if (lastY < r.top + 60) { scroller.scrollTop -= 8; base += 8; } else if (lastY > r.bottom - 60) { scroller.scrollTop += 8; base -= 8; }
+      raf = 0;
     };
+    const move = ev => { ev.preventDefault(); lastY = ev.clientY; if (!raf) raf = requestAnimationFrame(step); };
     const up = async () => {
-      grip.removeEventListener("pointermove", move); grip.removeEventListener("pointerup", up); grip.removeEventListener("pointercancel", up);
-      el.classList.remove("dragging"); el.style.transform = "";
+      cap.removeEventListener("pointermove", move); cap.removeEventListener("pointerup", up); cap.removeEventListener("pointercancel", up);
+      cancelAnimationFrame(raf); el.classList.remove("dragging");
+      el.style.transition = "transform .15s ease"; el.style.transform = ""; setTimeout(() => { el.style.transition = ""; }, 160);
       const rows = [...list.children].filter(x => x.classList.contains("note") && x.dataset.id);
       const changes = rows.map((x, i) => [x.dataset.id, i, Number(x.dataset.sort)]).filter(([, i, old]) => i !== old);
       if (!changes.length) return;
       try { await Promise.all(changes.map(([id, i]) => api.update("notes", `id=eq.${id}`, { sort: i }))); rows.forEach((x, i) => { x.dataset.sort = i; }); }
       catch (er) { toast(er.message, "bad"); after(); }
     };
-    grip.addEventListener("pointermove", move); grip.addEventListener("pointerup", up); grip.addEventListener("pointercancel", up);
-  });
+    cap.addEventListener("pointermove", move, { passive: false }); cap.addEventListener("pointerup", up); cap.addEventListener("pointercancel", up);
+  };
+  grip.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); start(e, grip); });
+  // press and hold anywhere on the note also starts dragging
+  let tm = null, sx = 0, sy = 0;
+  el.addEventListener("pointerdown", e => { if (e.target.closest("button, .note-grip")) return; sx = e.clientX; sy = e.clientY; tm = setTimeout(() => { el.style.touchAction = "none"; start({ clientY: sy, pointerId: e.pointerId }, el); el.addEventListener("click", ev => { ev.stopPropagation(); ev.preventDefault(); }, { capture: true, once: true }); }, 450); });
+  el.addEventListener("pointermove", e => { if (tm && Math.hypot(e.clientX - sx, e.clientY - sy) > 8) { clearTimeout(tm); tm = null; } });
+  ["pointerup", "pointercancel"].forEach(ev => el.addEventListener(ev, () => { clearTimeout(tm); tm = null; el.style.touchAction = ""; }));
+  el.addEventListener("contextmenu", e => e.preventDefault());
 }
 function adder(day, after) {
   const inp = h("input.input.note-in", { placeholder: "Add a note…", maxlength: "500", enterkeyhint: "done" });
