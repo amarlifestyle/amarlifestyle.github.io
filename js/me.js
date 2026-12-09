@@ -62,7 +62,8 @@ route("me", async page => {
     page.append(h("div.theme-row", sw)); }
   // owner's diary — all entries in one place (only accounts that have them)
   { const pq = api.LS.get("al_pq") || [];
-    page.append(h("button.btn.block", { style: { marginBottom: "12px" }, onclick: () => openDiary(pq) }, pq.length ? "📖 My diary" : "📖 My diary — write your first page")); }
+    const last = [...pq].sort((x, y) => dKey(y.label) - dKey(x.label))[0];
+    page.append(h("a.diary-entry", { href: "#/diary" }, h("span.diary-entry-ic", "📖"), h("div.grow", h("b", "My Diary"), h("div.small.muted", pq.length ? `${pq.length} pages · last: ${last?.label?.split(" · ")[0] || ""}` : "Write your first page")), icon("chev"))); }
   page.append(h("div.hero", { style: { flexDirection: "column", alignItems: "stretch" } },
     h("div.row.between", h("span.level-pill", icon("medal"), `${lv.name} · this month`), h("span.small.muted", new Date().toLocaleDateString("en-GB", { month: "long", year: "numeric" }))),
     h("div.row.between", h("div", h("span.big", s.month_dp), h("span.muted", " DP points")), (() => { const pill = h("button.level-pill", { type: "button", style: { cursor: "pointer" }, onclick: () => document.getElementById("task-record")?.scrollIntoView({ behavior: "smooth", block: "center" }) }, "✅ …% tasks done"); window.__taskPill = pill; return pill; })()),
@@ -242,51 +243,95 @@ route("habit", async (page, id) => {
 
 
 
-// write a new diary page (typed, or spoken where the phone types speech itself — the words never go to AI)
-async function diaryWriter() {
-  const box = h("textarea.diary-full", { rows: 4, placeholder: "আজ কী লিখবে… / Write today…", style: { width: "100%", background: "transparent", border: "0", resize: "vertical", outline: "none" } });
-  let mic = null;
-  const { dictation } = await import("./voice.js");
-  // spoken words become text (iPhone: the recording is turned into text by AI, only for this) and the page saves itself
-  mic = dictation(box, { live: true, transcribe: audio => api.ai("transcribe", { audio }), label: "🎙️ বলো — লেখা হয়ে ডায়েরিতে যাবে" });
-  let was = "", cancelled = false;
-  mic.addEventListener("click", e => { if (/Cancel/.test(e.target.closest("button")?.textContent || "")) cancelled = true; }, true);
-  setTimeout(() => new MutationObserver(() => { const st = mic.dataset.state; if (st === "idle" && (was === "rec" || was === "paused" || was === "busy") && box.value.trim() && !cancelled) save.click(); if (st === "idle") cancelled = false; was = st; }).observe(mic, { attributes: true, attributeFilter: ["data-state"] }));
-  const label = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-  var save = h("button.btn.primary.block", { onclick: async () => {
-    const body = box.value.trim(); if (!body) return toast("Write something first");
-    const short = (body.split(/(?<=[.!?।])\s/)[0] || body).slice(0, 90);
-    try { await api.insert("personal_quotes", { label, short, body }); api.LS.set("al_pq_at", 0); toast("Added to your diary ✓", "ok"); box.value = ""; document.querySelector(".backdrop")?.click(); }
-    catch { toast("Couldn't save — try again"); }
-  } }, "Save to diary");
-  return h("div", { style: { marginBottom: "14px" } }, h("div.diary-paper", h("div.diary-date", label + " · New page"), box), mic, h("div", { style: { marginTop: "8px" } }, save));
-}
-
-// diary: newest page first, jump to a date, remove a page
+// ---------- My Diary: its own pages (list → read → write / edit), with a back button everywhere
 const MON = "JanFebMarAprMayJunJulAugSepOctNovDec";
 const dKey = l => { const m = (l || "").match(/^(\d+) (\w{3}) (\d{4})/); return m ? +m[3] * 1e4 + (MON.indexOf(m[2]) / 3 + 1) * 100 + +m[1] : -1; };
-async function openDiary(pq) {
-  let list = pq;
-  try { list = await api.select("personal_quotes", "select=id,label,short,body&order=id"); api.LS.set("al_pq", list); api.LS.set("al_pq_at", Date.now()); } catch {}
-  list = [...list].sort((x, y) => dKey(y.label) - dKey(x.label));
-  const pages = list.map(q => {
-    const del = q.id ? h("button.s-x", { type: "button", "aria-label": "Remove page", style: { float: "right" } }, "🗑") : null;
-    const el = h("div.diary-paper", del, h("div.diary-date", q.label), h("p.diary-full", q.body));
-    el.dataset.k = dKey(q.label);
-    if (del) del.onclick = async () => {
-      if (!(await confirmBox("Remove this page?", q.label, "Remove"))) return;
-      try { await api.remove("personal_quotes", `id=eq.${q.id}`); el.remove(); api.LS.set("al_pq", (api.LS.get("al_pq") || []).filter(x => x.id !== q.id)); toast("Page removed", "ok"); } catch (e) { toast(e.message || "Couldn't remove", "bad"); }
-    };
+const labelOf = iso => new Date(iso + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+const isoOf = l => { const k = dKey(l); return k > 0 ? `${Math.floor(k / 1e4)}-${String(Math.floor(k / 100) % 100).padStart(2, "0")}-${String(k % 100).padStart(2, "0")}` : todayStr(); };
+async function diaryList() {
+  let list = api.LS.get("al_pq") || [];
+  try { list = await api.selectFresh("personal_quotes", "select=id,label,short,body&order=id"); api.LS.set("al_pq", list); api.LS.set("al_pq_at", Date.now()); } catch {}
+  return [...list].sort((x, y) => dKey(y.label) - dKey(x.label));
+}
+function diaryMenu(q, after) {
+  sheet(q.label, [h("p.small.muted", (q.short || "").slice(0, 120))], { actions: close => [
+    h("button.btn.danger", { onclick: async () => { close(); if (!(await confirmBox("Delete this page?", q.label + " · this can't be undone", "Delete"))) return;
+      try { await api.remove("personal_quotes", `id=eq.${q.id}`); api.LS.set("al_pq", (api.LS.get("al_pq") || []).filter(x => x.id !== q.id)); toast("Page deleted", "ok"); after(); } catch (e) { toast(e.message || "Couldn't delete", "bad"); } } }, icon("trash"), "Delete"),
+    h("button.btn.primary", { onclick: () => { close(); location.hash = `#/diary/edit/${q.id}`; } }, icon("edit"), "Edit"),
+  ] });
+}
+// tap = open, ⋯ or press-and-hold = Edit / Delete
+function pressHold(el, fn) {
+  let tm = null, held = false;
+  el.addEventListener("pointerdown", () => { held = false; tm = setTimeout(() => { held = true; navigator.vibrate?.(15); fn(); }, 550); });
+  ["pointerup", "pointerleave", "pointercancel", "scroll"].forEach(ev => el.addEventListener(ev, () => clearTimeout(tm)));
+  el.addEventListener("click", e => { if (held) { e.preventDefault(); e.stopPropagation(); held = false; } }, true);
+  el.addEventListener("contextmenu", e => { e.preventDefault(); });
+}
+route("diary", async (page, mode, id) => {
+  if (mode === "new" || mode === "edit") return diaryEditor(page, mode === "edit" ? id : null);
+  if (mode === "p") return diaryRead(page, id);
+  page.append(backbar("My Diary", "#/me", h("a.btn.small.primary", { href: "#/diary/new" }, icon("plus"), "Write")));
+  const list = await diaryList();
+  const pick = h("input.input", { type: "date", "aria-label": "Go to a date" });
+  const bar = h("div.diary-tools", h("span.small.muted", `${list.length} page${list.length === 1 ? "" : "s"}`), h("label.diary-jump", icon("cal"), pick));
+  page.append(bar);
+  if (!list.length) { page.append(h("div.card.empty", h("p", "📖"), h("p", "Your diary is empty."), h("a.btn.primary", { href: "#/diary/new" }, "Write your first page"))); return; }
+  const rows = list.map(q => {
+    const k = dKey(q.label), d = k > 0 ? k % 100 : "•", my = k > 0 ? MON.substr((Math.floor(k / 100) % 100 - 1) * 3, 3) + " " + Math.floor(k / 1e4) : "";
+    const more = h("button.icon-btn", { type: "button", "aria-label": "Edit or delete", onclick: e => { e.preventDefault(); e.stopPropagation(); diaryMenu(q, rerender); } }, "⋯");
+    const el = h("a.diary-row", { href: `#/diary/p/${q.id}` }, h("div.diary-day", h("b", d), h("small", my)),
+      h("div.grow", h("b", (q.label.split(" · ")[1] || q.short || "").slice(0, 60)), h("p", q.body.replace(/\s+/g, " ").slice(0, 110))), more);
+    el.dataset.k = k; pressHold(el, () => diaryMenu(q, rerender));
     return el;
   });
-  const pick = h("input.input", { type: "date", style: { marginBottom: "10px" } });
+  page.append(h("div.diary-list", rows));
   pick.onchange = () => {
-    const [y, m, d] = pick.value.split("-").map(Number); const want = y * 1e4 + m * 100 + d;
-    const hit = pages.find(p => +p.dataset.k <= want && +p.dataset.k > 0) || pages[pages.length - 1];
-    hit?.scrollIntoView({ behavior: "smooth", block: "start" });
-    if (hit && +hit.dataset.k !== want) toast("No page that day — showing the nearest one before it");
+    const [y, m, dd] = pick.value.split("-").map(Number); const want = y * 1e4 + m * 100 + dd;
+    const hit = rows.find(r => +r.dataset.k <= want && +r.dataset.k > 0) || rows[rows.length - 1];
+    hit?.scrollIntoView({ behavior: "smooth", block: "center" }); hit?.classList.add("flash"); setTimeout(() => hit?.classList.remove("flash"), 1600);
+    if (hit && +hit.dataset.k !== want) toast("No page that day. Showing the nearest one before it.");
   };
-  sheet("My diary", [h("label.f", h("span", "Go to a date"), pick), await diaryWriter(), ...pages]);
+}, { tab: "me" });
+async function diaryRead(page, id) {
+  const list = await diaryList(); const i = list.findIndex(x => String(x.id) === String(id)); const q = list[i];
+  page.append(backbar(q ? q.label.split(" · ")[0] : "Diary", "#/diary", q ? h("button.icon-btn", { "aria-label": "Edit or delete", onclick: () => diaryMenu(q, () => { location.hash = "#/diary"; }) }, "⋯") : null));
+  if (!q) { page.append(h("p.muted", "This page was not found.")); return; }
+  page.append(h("div.diary-paper", h("div.diary-date", q.label), h("p.diary-full", q.body)),
+    h("div.row", { style: { gap: "8px", marginTop: "12px" } },
+      list[i + 1] ? h("a.btn.grow", { href: `#/diary/p/${list[i + 1].id}` }, "‹ Older") : h("span.grow"),
+      list[i - 1] ? h("a.btn.grow", { href: `#/diary/p/${list[i - 1].id}` }, "Newer ›") : h("span.grow")),
+    h("div.row", { style: { gap: "8px", marginTop: "8px" } },
+      h("a.btn.grow", { href: `#/diary/edit/${q.id}` }, icon("edit"), "Edit"),
+      h("button.btn.grow.danger", { onclick: () => diaryMenu(q, () => { location.hash = "#/diary"; }) }, icon("trash"), "Delete")));
+}
+async function diaryEditor(page, id) {
+  const list = id ? await diaryList() : [];
+  const q = id ? list.find(x => String(x.id) === String(id)) : null;
+  page.append(backbar(q ? "Edit page" : "New page", q ? `#/diary/p/${q.id}` : "#/diary"));
+  const date = h("input.input", { type: "date", value: q ? isoOf(q.label) : todayStr(), max: todayStr() });
+  const extra = q ? (q.label.split(" · ")[1] || "") : "";
+  const title = h("input.input", { value: extra, placeholder: "Title (optional), e.g. Exam day", maxlength: "60" });
+  const box = h("textarea.diary-write", { placeholder: "আজ কী হলো… / What happened today…" });
+  box.value = q?.body || "";
+  const { dictation } = await import("./voice.js");
+  const mic = dictation(box, { live: true, transcribe: audio => api.ai("transcribe", { audio }), label: "🎙️ বলো, লেখা হয়ে যাবে" });
+  const save = h("button.btn.primary.block", "Save page");
+  save.onclick = busy(save, async () => {
+    const body = box.value.trim(); if (!body) return toast("Write something first");
+    const label = labelOf(date.value || todayStr()) + (title.value.trim() ? " · " + title.value.trim() : "");
+    const short = (body.split(/(?<=[.!?।])\s/)[0] || body).slice(0, 90);
+    try {
+      let nid = q?.id;
+      if (q) await api.update("personal_quotes", `id=eq.${q.id}`, { label, short, body });
+      else { const r = await api.insert("personal_quotes", { label, short, body }); nid = (Array.isArray(r) ? r[0] : r)?.id; }
+      api.LS.set("al_pq_at", 0); toast(q ? "Page updated ✓" : "Saved to your diary ✓", "ok");
+      location.hash = nid ? `#/diary/p/${nid}` : "#/diary";
+    } catch (e) { toast(e.message || "Couldn't save. Try again.", "bad"); }
+  });
+  page.append(h("div.diary-meta", h("label.f", h("span", "Date"), date), h("label.f", h("span", "Title"), title)),
+    h("div.diary-paper.diary-edit", box), mic, h("div", { style: { marginTop: "12px" } }, save));
+  setTimeout(() => { if (!q) box.focus(); }, 200);
 }
 
 // study time per day (last 30 days) — is it going up or down?
