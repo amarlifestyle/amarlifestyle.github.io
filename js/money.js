@@ -745,9 +745,7 @@ async function tuitionExamsCard() {
   const row = e => h("div.li", h("div.ic", e.done ? "✅" : "📝"), h("button.grow", { type: "button", style: { textAlign: "left", background: "none", border: 0, color: "inherit", font: "inherit", padding: 0 }, onclick: () => examSheet(e) },
       h("b", e.title), h("div.small.muted", `${e.course || ""} · ${when(e.due_at)}${e.note ? " · " + e.note : ""}`)),
     h("button.btn.small" + (e.done ? "" : ".primary"), { onclick: () => markExamDone(e, !e.done) }, e.done ? "Undo" : "✓ Done"));
-  box.append(h("div.row.between", h("h3", { style: { margin: 0 } }, "📝 Tuition exams"), h("span.small.muted", up.length ? `${up.length} coming` : "")),
-    up.length ? h("div.list", { style: { marginTop: "8px" } }, up.map(row)) : h("p.small.muted", "No exam coming. Tap 📝 Exam on a student to add one."),
-    past.length ? h("details", { style: { marginTop: "8px" } }, h("summary.small.muted", "Done recently"), h("div.list", past.map(row))) : null);
+  box.append(h("h3", { style: { margin: "0 0 6px" } }, "📝 Tuition exams"));
   // tuition calendar: every tuition exam by date (tap a day to see or add)
   let allTu = []; try { allTu = await api.select("exams", "select=*&kind=eq.tuition&order=due_at"); } catch {}
   box.append(h("div", { style: { marginTop: "10px" } }, await examCalendar(allTu, e => examSheet(e && e.id ? e : { ...(e || {}), kind: "tuition" }))));
