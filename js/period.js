@@ -15,7 +15,7 @@ const monthEnd = m => { const [y, mo] = m.split("-").map(Number); return `${y}-$
 async function load(from, to) {
   const q = (t, s) => api.select(t, s).catch(() => []);
   const [tasks, ledger, fin, prayers, hlogs, habits, life, pays, students, exams] = await Promise.all([
-    q("tasks", `select=title,category,status,day,start_at,end_at,dp_awarded,done_pct,is_timer,student_id,student_ids&day=gte.${from}&day=lte.${to}&order=start_at&limit=8000`),
+    q("tasks", `select=title,category,status,day,start_at,end_at,dp_awarded,done_pct,is_timer,student_id,student_ids,routine_id&day=gte.${from}&day=lte.${to}&order=start_at&limit=8000`),
     q("dp_ledger", `select=dp,reason,day&day=gte.${from}&day=lte.${to}&limit=20000`),
     q("finance_entries", `select=kind,category,amount,note,entry_date,edit_count&entry_date=gte.${from}&entry_date=lte.${to}&order=entry_date&limit=8000`),
     isMuslim() ? q("prayer_logs", `select=prayer,status,day&day=gte.${from}&day=lte.${to}&limit=8000`) : Promise.resolve(null),
@@ -26,6 +26,7 @@ async function load(from, to) {
     q("students", "select=id,name,monthly_fee,active"),
     q("exams", `select=kind,title,course,due_at,done&due_at=gte.${from}T00:00:00Z&due_at=lte.${to}T23:59:59Z&order=due_at`),
   ]);
+  const rStu = Object.fromEntries((await q("routines", "select=id,student_id&student_id=not.is.null")).map(r => [r.id, r.student_id]));
   const real = tasks.filter(t => !t.is_timer);
   const done = real.filter(t => DONE.includes(t.status)), bad = real.filter(t => BAD.includes(t.status));
   const share = done.reduce((s, t) => s + (t.done_pct || 100) / 100, 0);
@@ -42,7 +43,7 @@ async function load(from, to) {
   const habitSum = {}; hlogs.forEach(l => habitSum[l.habit_id] = (habitSum[l.habit_id] || 0) + 1);
   const habitLines = Object.entries(habitSum).map(([id, n]) => { const hb = habits.find(x => x.id === id); return hb ? { name: hb.name, n, cost: n * (+hb.price || 0) } : null; }).filter(Boolean);
   const sleepH = life.map(l => l.slept_at && l.woke_at ? ((new Date(`2000-01-02T${l.woke_at}`) - new Date(`2000-01-0${l.woke_at < l.slept_at ? 1 : 2}T${l.slept_at}`)) / 3600e3) : null).filter(x => x > 0 && x < 16);
-  return { from, to, tasks, real, done, bad, pct: real.length ? share / real.length : 0, workMin, byCat, days, missedBy, inc, exp, expCat, fin, prayers, prayed, nDays,
+  return { rStu, from, to, tasks, real, done, bad, pct: real.length ? share / real.length : 0, workMin, byCat, days, missedBy, inc, exp, expCat, fin, prayers, prayed, nDays,
     dp: ledger.reduce((s, r) => s + r.dp, 0), habitLines, life, sleepAvg: sleepH.length ? sleepH.reduce((a, b) => a + b, 0) / sleepH.length : null,
     pays, students, exams, activeDays: Object.values(days).filter(x => x.done > 0).length };
 }
@@ -123,7 +124,7 @@ async function render(page, { from, to, title, sub, aiKey, aiAsk, back = "#/repo
   // tuition, student by student: classes planned vs taught, time spent, fee
   { const tu = D.tasks.filter(t => !t.is_timer && t.category === "Tuition");
     if (tu.length) {
-      const sid = t => t.student_id || (t.student_ids || [])[0] || "t:" + t.title;
+      const sid = t => t.student_id || (t.student_ids || [])[0] || D.rStu[t.routine_id] || "t:" + t.title.replace(/^🚨\s*/, "");
       const name = k => D.students.find(s => s.id === k)?.name || k.replace(/^t:/, "");
       const groups = {}; tu.forEach(t => (groups[sid(t)] = groups[sid(t)] || []).push(t));
       const past = t => new Date(t.end_at) <= new Date();
@@ -159,7 +160,13 @@ route("weekreport", async page => {
 // any month (or the whole history)
 route("summary", async (page, which) => {
   const today = todayStr(), p = store.profile;
-  const first = (p?.created_at || today).slice(0, 10);
+  // start from the oldest thing saved (money from before the account was made counts too)
+  const oldest = await Promise.all([
+    api.select("finance_entries", "select=entry_date&order=entry_date&limit=1").then(r => r[0]?.entry_date).catch(() => null),
+    api.select("tuition_payments", "select=month&order=month&limit=1").then(r => r[0]?.month).catch(() => null),
+    api.select("tasks", "select=day&order=day&limit=1").then(r => r[0]?.day).catch(() => null),
+  ]);
+  const first = [(p?.created_at || today).slice(0, 10), ...oldest.filter(Boolean).map(x => String(x).slice(0, 10))].sort()[0];
   if (which === "all") {
     await render(page, { from: first, to: today, title: "Full history", sub: "Since you started", back: "#/settings", aiKey: "al_allai",
       aiAsk: `আমি এই অ্যাপ শুরু করার দিন থেকে আজ পর্যন্ত পুরো ইতিহাস দেখে বাংলায় একটা সৎ মূল্যায়ন দাও: সামগ্রিক রায়, সবচেয়ে বড় ৩টা উন্নতি, ৩টা দুর্বলতা, টাকার অভ্যাস নিয়ে ২টা কথা, আর সামনে ৩টা পরামর্শ।` });
