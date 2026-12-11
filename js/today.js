@@ -24,6 +24,7 @@ function greeting() {
 
 route("today", async page => {
   const today = todayStr();
+  import("./exams.js").then(async m => { TU = await m.tuitionExamMap(); TUf = m.examOfTask; document.querySelectorAll("[data-tk]").forEach(el => markExam(el)); }).catch(() => {});
   const first = (store.profile?.name || "").split(" ")[0];
   page.append(h("header.topbar",
     h("div", h("div.sub.greet", greeting() + ","), h("h1", first || "Today"), h("div.sub", fmtDate(today, { weekday: "long", day: "numeric", month: "long" }))),
@@ -231,6 +232,8 @@ route("today", async page => {
 }, { tab: "today" });
 
 // ---------- task card
+let TU = {}, TUf = null;
+function markExam(el) { const tk = el.__tk; const e = tk && TUf && TUf(TU, tk); if (e && !el.querySelector(".tu-exam")) el.querySelector(".t")?.append(h("span.tu-exam", { title: e.title, onclick: ev => { ev.stopPropagation(); import("./exams.js").then(m => m.examSheet(e)); } }, "📝 Exam")); }
 function taskCard(tk, queued, first = false) {
   const c = tk.color || catColor(tk.category);
   const nowD = new Date();
@@ -292,6 +295,7 @@ function taskCard(tk, queued, first = false) {
     el.classList.add("first");
   }
   if (tk.status === "pending" && !queued && !tk.offlineNew) el.addEventListener("click", e => { if (!e.target.closest("button,input")) editChoice(tk); });
+  el.__tk = tk; el.dataset.tk = "1"; markExam(el);
   return el;
 }
 

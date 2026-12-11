@@ -68,7 +68,8 @@ route("exams", async page => {
   const R = deadlines();
   page.append(h("header.topbar", h("div", h("h1", "Routine"), h("div.sub", R.sub))), await routineTabsAsync("exams"));
   page.append(h("div.row", { style: { justifyContent: "space-between", margin: "-4px 0 6px", gap: "8px" } }, await shareSwitch(), U.undoButtons()));
-  const all = (await api.select("exams", "select=*&order=due_at")).filter(e => e.kind !== "tuition"); // tuition exams live in Money → Tuition
+  const every = await api.select("exams", "select=*&order=due_at");
+  const all = every.filter(e => e.kind !== "tuition"); // tuition exams live in Money → Tuition (but still show on the calendar)
   const now = Date.now();
   // time over → it stays under "Done & past" for one day, then disappears by itself
   const open = all.filter(e => !e.done && new Date(e.due_at) > now), past = all.filter(e => (e.done || new Date(e.due_at) <= now) && new Date(e.due_at) > now - 864e5).reverse().slice(0, 15);
@@ -89,7 +90,7 @@ route("exams", async page => {
     return r;
   };
   // month calendar (week starts Saturday) — the whole month at a glance
-  page.append(await examCalendar(all, examSheet));
+  page.append(await examCalendar(every, examSheet));
   // then week by week
   page.append(h("div.section-title", h("h2", "Coming up — week by week")));
   if (!open.length) page.append(h("div.card.empty", h("p", "Nothing due right now.")));
@@ -275,3 +276,18 @@ export function examSheet(e) {
     },
   });
 }
+
+// tuition exams by "studentId|day" — so the tuition class on that day can show "📝 Exam"
+export async function tuitionExamMap() {
+  const out = {};
+  try {
+    const [ex, st] = await Promise.all([
+      api.select("exams", `select=id,title,course,due_at,note,done&kind=eq.tuition&done=eq.false&due_at=gt.${new Date(Date.now() - 864e5).toISOString()}`),
+      api.select("students", "select=id,name"),
+    ]);
+    const byName = Object.fromEntries(st.map(x => [x.name, x.id]));
+    ex.forEach(e => { const sid = byName[e.course]; if (sid) out[sid + "|" + new Date(new Date(e.due_at).getTime() + 6 * 3600e3).toISOString().slice(0, 10)] = e; });
+  } catch { /* offline */ }
+  return out;
+}
+export const examOfTask = (map, tk) => [tk.student_id, ...(tk.student_ids || [])].filter(Boolean).map(id => map[id + "|" + tk.day]).find(Boolean) || null;

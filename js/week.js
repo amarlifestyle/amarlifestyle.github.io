@@ -1,5 +1,6 @@
 /* © 2026 Musfiqur Rahman. All rights reserved. Unauthorized copying is prohibited. Proprietary — see LICENSE. */
 // Amar Lifestyle — weekly planner: build your week like a neon routine chart
+import { tuitionExamMap, examOfTask } from "./exams.js";
 import * as api from "./api.js";
 import * as U from "./undo.js";
 import { timePicker, nowHM } from "./timepick.js";
@@ -14,7 +15,9 @@ import { routineTabsAsync, loadClassIds, isClassTask, noClass } from "./timetabl
 
 function weekStart(s) { const back = (new Date(s + "T00:00:00").getDay() + 1) % 7; return addDays(s, -back); } // week starts Saturday
 
+let TUW = {};
 route("week", async (page, offset = "0") => {
+  TUW = await tuitionExamMap();
   const off = Number(offset) || 0;
   const today = todayStr();
   const ws = addDays(weekStart(today), off * 7), we = addDays(ws, 6);
@@ -62,7 +65,7 @@ route("week", async (page, offset = "0") => {
         const st = (["completed", "late_completed"].includes(tk.status) ? ".done" : ["missed", "not_completed"].includes(tk.status) ? ".missed" : "")
           + (d === today && new Date(tk.end_at) <= new Date() || /completed|missed/.test(tk.status) ? ".over" : ""); // finished / time over → black & white
         return h("div.cell" + st, { style: { "--c": colorOf(tk) }, role: "button", tabindex: "0", onclick: () => detail(tk, ctx, list) },
-          h("span.tm", fmtTime(tk.start_at).replace(":00", "")), h("span.arr", " → "), h("span.tt", tk.title),
+          h("span.tm", fmtTime(tk.start_at).replace(":00", "")), h("span.arr", " → "), h("span.tt", tk.title), examOfTask(TUW, tk) ? h("span.tu-exam", "📝 Exam") : null,
           h("small", durLabel(mins(tk.start_at, tk.end_at)), tk.routine_id ? " · ↻" : ""));
       }),
       d >= today ? h("button.cell.add", { type: "button", onclick: () => planSheet(ctx, { days: [dow], day: d }), "aria-label": `Add on ${DAYS[dow]}` }, icon("plus"), "Add") : null);
