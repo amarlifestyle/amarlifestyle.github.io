@@ -16,7 +16,7 @@ export const EXAM_KINDS = {
 const ROLE_DEADLINES = {
   school: { tab: "📝 Exams", sub: "Class tests & exams", add: "Add CT / exam", kinds: ["ct", "exam", "assignment", "other"], eg: "e.g. Physics CT — chapter 3" },
   student: { tab: "📝 Exams", sub: "CT, lab reports & exams", add: "Add CT / lab report / exam", kinds: ["ct", "lab", "assignment", "exam", "presentation", "other"], eg: "e.g. CT-2: Kinematics" },
-  teacher: { tab: "📋 Exam work", sub: "Question papers, checking & results", add: "Add exam work", kinds: ["paper", "checking", "result", "exam", "tuition", "meeting", "other"], eg: "e.g. Class 9 Physics question paper" },
+  teacher: { tab: "📋 Exam work", sub: "Question papers, checking & results", add: "Add exam work", kinds: ["paper", "checking", "result", "exam", "meeting", "other"], eg: "e.g. Class 9 Physics question paper" },
   business: { tab: "📦 Deadlines", sub: "Deliveries, payments & meetings", add: "Add deadline", kinds: ["delivery", "payment", "meeting", "report", "other"], eg: "e.g. 50 pcs order to Rahim Traders" },
   job: { tab: "📌 Deadlines", sub: "Reports, meetings & presentations", add: "Add deadline", kinds: ["report", "meeting", "presentation", "exam", "other"], eg: "e.g. Monthly sales report" },
   homemaker: { tab: "🗓️ Reminders", sub: "Appointments, fees & occasions", add: "Add reminder", kinds: ["appointment", "fee", "payment", "shopping", "occasion", "other"], eg: "e.g. Doctor appointment — Ammu" },
