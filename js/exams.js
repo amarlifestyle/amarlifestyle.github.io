@@ -68,7 +68,7 @@ route("exams", async page => {
   const R = deadlines();
   page.append(h("header.topbar", h("div", h("h1", "Routine"), h("div.sub", R.sub))), await routineTabsAsync("exams"));
   page.append(h("div.row", { style: { justifyContent: "space-between", margin: "-4px 0 6px", gap: "8px" } }, await shareSwitch(), U.undoButtons()));
-  const all = await api.select("exams", "select=*&order=due_at");
+  const all = (await api.select("exams", "select=*&order=due_at")).filter(e => e.kind !== "tuition"); // tuition exams live in Money → Tuition
   const now = Date.now();
   // time over → it stays under "Done & past" for one day, then disappears by itself
   const open = all.filter(e => !e.done && new Date(e.due_at) > now), past = all.filter(e => (e.done || new Date(e.due_at) <= now) && new Date(e.due_at) > now - 864e5).reverse().slice(0, 15);

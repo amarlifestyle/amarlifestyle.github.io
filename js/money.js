@@ -292,6 +292,7 @@ async function fixedCosts() {
 // ---------- tuition manager + attendance
 async function tuition(body, m) {
   const today = todayStr();
+  body.append(await tuitionExamsCard());
   const me = monthEnd(m);
   const [students, pays, att, allPays, done] = await Promise.all([
     api.select("students", "select=*&active=eq.true&order=name"),
@@ -730,5 +731,22 @@ async function studentExtras(s) {
     chs.length ? h("div.bar", { style: { marginBottom: "8px" } }, h("i", { style: { width: Math.round(done / Math.max(1, chs.length - skip) * 100) + "%", background: "var(--green)" } })) : null,
     chs.length ? h("div.list", chs.map(chRow)) : null,
     h("div.card", { style: { marginTop: "8px" } }, inp, h("div", { style: { marginTop: "6px", textAlign: "right" } }, addCh)));
+  return box;
+}
+
+// all tuition exams in one place, at the top of Tuition
+async function tuitionExamsCard() {
+  const box = h("div.card", { style: { marginBottom: "12px" } });
+  const { examSheet, markExamDone } = await import("./exams.js");
+  let list = [];
+  try { list = await api.select("exams", `select=*&kind=eq.tuition&order=due_at&due_at=gt.${new Date(Date.now() - 14 * 864e5).toISOString()}`); } catch {}
+  const up = list.filter(e => !e.done), past = list.filter(e => e.done).reverse().slice(0, 4);
+  const when = d => new Date(d).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Dhaka" });
+  const row = e => h("div.li", h("div.ic", e.done ? "✅" : "📝"), h("button.grow", { type: "button", style: { textAlign: "left", background: "none", border: 0, color: "inherit", font: "inherit", padding: 0 }, onclick: () => examSheet(e) },
+      h("b", e.title), h("div.small.muted", `${e.course || ""} · ${when(e.due_at)}${e.note ? " · " + e.note : ""}`)),
+    h("button.btn.small" + (e.done ? "" : ".primary"), { onclick: () => markExamDone(e, !e.done) }, e.done ? "Undo" : "✓ Done"));
+  box.append(h("div.row.between", h("h3", { style: { margin: 0 } }, "📝 Tuition exams"), h("span.small.muted", up.length ? `${up.length} coming` : "")),
+    up.length ? h("div.list", { style: { marginTop: "8px" } }, up.map(row)) : h("p.small.muted", "No exam coming. Tap 📝 Exam on a student to add one."),
+    past.length ? h("details", { style: { marginTop: "8px" } }, h("summary.small.muted", "Done recently"), h("div.list", past.map(row))) : null);
   return box;
 }
