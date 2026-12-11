@@ -14,8 +14,8 @@ export const EXAM_KINDS = {
 };
 // each kind of person gets the deadlines that fit their day
 const ROLE_DEADLINES = {
-  school: { tab: "📝 Exams", sub: "Class tests & exams", add: "Add CT / exam", kinds: ["ct", "exam", "assignment", "tuition", "other"], eg: "e.g. Physics CT — chapter 3" },
-  student: { tab: "📝 Exams", sub: "CT, lab reports & exams", add: "Add CT / lab report / exam", kinds: ["ct", "lab", "assignment", "exam", "presentation", "tuition", "other"], eg: "e.g. CT-2: Kinematics" },
+  school: { tab: "📝 Exams", sub: "Class tests & exams", add: "Add CT / exam", kinds: ["ct", "exam", "assignment", "other"], eg: "e.g. Physics CT — chapter 3" },
+  student: { tab: "📝 Exams", sub: "CT, lab reports & exams", add: "Add CT / lab report / exam", kinds: ["ct", "lab", "assignment", "exam", "presentation", "other"], eg: "e.g. CT-2: Kinematics" },
   teacher: { tab: "📋 Exam work", sub: "Question papers, checking & results", add: "Add exam work", kinds: ["paper", "checking", "result", "exam", "tuition", "meeting", "other"], eg: "e.g. Class 9 Physics question paper" },
   business: { tab: "📦 Deadlines", sub: "Deliveries, payments & meetings", add: "Add deadline", kinds: ["delivery", "payment", "meeting", "report", "other"], eg: "e.g. 50 pcs order to Rahim Traders" },
   job: { tab: "📌 Deadlines", sub: "Reports, meetings & presentations", add: "Add deadline", kinds: ["report", "meeting", "presentation", "exam", "other"], eg: "e.g. Monthly sales report" },
@@ -25,7 +25,8 @@ export const deadlines = () => {
   const rs = myRoles().map(k => ROLE_DEADLINES[k]).filter(Boolean);
   if (!rs.length) return ROLE_DEADLINES.student;
   if (rs.length === 1) return rs[0];
-  return { tab: "📌 Deadlines", sub: rs.map(r => r.sub).join(" · "), add: "Add deadline", kinds: [...new Set(rs.flatMap(r => r.kinds.filter(k => k !== "other")))].concat("other"), eg: rs[0].eg };
+  const st = rs.find(r => r.tab.includes("Exams")); // a student who also teaches still sees "Exams"
+  return { tab: st ? st.tab : "📌 Deadlines", sub: rs.map(r => r.sub).join(" · "), add: st ? st.add : "Add deadline", kinds: [...new Set(rs.flatMap(r => r.kinds.filter(k => k !== "other")))].concat("other"), eg: rs[0].eg };
 };
 const isStudy = () => myRoles().some(k => ["student", "school", "teacher"].includes(k)) || !myRoles().length;
 const when = iso => new Date(iso).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Dhaka" });
@@ -90,7 +91,7 @@ route("exams", async page => {
     return r;
   };
   // month calendar (week starts Saturday) — the whole month at a glance
-  page.append(await examCalendar(every, examSheet));
+  page.append(await examCalendar(all, examSheet));
   // then week by week
   page.append(h("div.section-title", h("h2", "Coming up — week by week")));
   if (!open.length) page.append(h("div.card.empty", h("p", "Nothing due right now.")));
@@ -181,7 +182,7 @@ function resultsBlock(all) {
 const KIND_COLOR = { tuition: "var(--brand)", ct: "var(--amber)", lab: "var(--cyan)", assignment: "var(--pink)", exam: "var(--red)", presentation: "var(--green)" };
 const shortKind = e => /quiz/i.test(e.title) ? "Quiz" : ({ ct: "CT", lab: "Lab", assignment: "Assign.", exam: "Exam", presentation: "Present." }[e.kind] || EXAM_KINDS[e.kind]?.[1] || "Due");
 let calMonth = null; // YYYY-MM-01 shown in the calendar
-async function examCalendar(all, openSheet) {
+export async function examCalendar(all, openSheet) {
   const today = todayStr();
   if (!calMonth) calMonth = today.slice(0, 8) + "01";
   const m = calMonth, y = +m.slice(0, 4), mo = +m.slice(5, 7);
@@ -209,7 +210,7 @@ async function examCalendar(all, openSheet) {
       items.length ? h("div.list", items.map(e => h("button.li" + (e.done || new Date(e.due_at) <= new Date() ? ".over" : ""), { type: "button", style: { textAlign: "left" }, onclick: () => { [...document.querySelectorAll(".backdrop")].pop()?.click(); setTimeout(() => openSheet(e), 240); } },
         h("div.ic", EXAM_KINDS[e.kind]?.[0] || "📌"), h("div.grow", h("b", { style: { textDecoration: e.done ? "line-through" : "" } }, e.title),
           h("div.small.muted", [shortKind(e), e.course, new Date(e.due_at).toLocaleTimeString("en-GB", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Dhaka" })].filter(Boolean).join(" · ")))))) : null],
-      { actions: close => [h("button.btn", { onclick: () => close() }, "Close"), ...(ds >= today ? [h("button.btn.primary", { onclick: () => { close(); setTimeout(() => examSheet({ due_at: `${ds}T04:00:00Z` }), 240); } }, icon("plus"), "Add on this day")] : [])] });
+      { actions: close => [h("button.btn", { onclick: () => close() }, "Close"), ...(ds >= today ? [h("button.btn.primary", { onclick: () => { close(); setTimeout(() => openSheet({ due_at: `${ds}T04:00:00Z` }), 240); } }, icon("plus"), "Add on this day")] : [])] });
     cells.push(c);
   }
   const monthName = new Date(Date.UTC(y, mo - 1, 1)).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
