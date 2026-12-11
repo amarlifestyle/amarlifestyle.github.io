@@ -51,6 +51,7 @@ async function gather() {
     api.select("user_categories", "select=id,name,color,dp").catch(() => []),
     api.select("life_logs", `select=water,slept_at,woke_at,mood&day=eq.${today}`).catch(() => []),
   ]);
+  const schaps = await api.select("student_chapters", "select=id,student_id,title,done_on,skip&order=sort,created_at&limit=300").catch(() => []);
   const allBills = bills;
   const billsNow = bills.filter(b => b.monthly ? b.start_month <= month : b.start_month === month);
   const sName = id => students.find(s => s.id === id)?.name || null;
@@ -77,10 +78,11 @@ async function gather() {
     notes: notes.map(n => ({ id: n.id, text: n.text, day: n.day, done: n.done })),
     savings_goals: savings.map(g => ({ id: g.id, title: g.title, target: +g.target, deadline: g.deadline })),
     fixed_monthly_costs: fixed.map(f => ({ id: f.id, title: f.title, amount: +f.amount, category: f.category, day: f.day_of_month, on: f.active })),
+    student_chapters: schaps.map(x => ({ id: x.id, student: students.find(s => s.id === x.student_id)?.name, title: x.title, state: x.done_on ? "done" : x.skip ? "skip" : "left" })),
     my_categories: cats.map(x => ({ id: x.id, name: x.name, dp: x.dp, color: x.color })),
     today_life: lifeToday[0] ? { water_glasses: lifeToday[0].water || 0, slept_at: lifeToday[0].slept_at?.slice(0, 5) || null, woke_at: lifeToday[0].woke_at?.slice(0, 5) || null, mood: lifeToday[0].mood } : null,
   };
-  return { tasks, routines, students, habits, bills: billsNow, allBills, billPaid: new Set(billPays.map(p => p.bill_id)), month, forAi, exams, events, goals, dues, entries, subjects, chapters, sylExams, ttTabs, ttItems, notes, savings, fixed, cats };
+  return { tasks, routines, students, habits, bills: billsNow, allBills, billPaid: new Set(billPays.map(p => p.bill_id)), month, forAi, exams, events, goals, dues, entries, subjects, chapters, sylExams, ttTabs, ttItems, notes, savings, fixed, cats, schaps };
 }
 
 // one plain line for each proposed change, made from the real data (not from the AI's words)
@@ -170,6 +172,13 @@ function describe(a, c) {
     // ---- notes
     case "note_done": { const n = c.notes.find(y => y.id === a.note_id); return n ? { ic: "✅", area: "note", text: `${a.done === false ? "Note open again" : "Note done"}: ${n.text.slice(0, 80)}` } : null; }
     case "remove_note": { const n = c.notes.find(y => y.id === a.note_id); return n ? { ic: "🗑️", area: "note", text: `Remove note: ${n.text.slice(0, 80)}` } : null; }
+    case "edit_note": { const n = c.notes.find(y => y.id === a.note_id); return n && a.text ? { ic: "✏️", area: "note", text: `Note: ${n.text.slice(0, 50)} → ${String(a.text).slice(0, 80)}` } : null; }
+    case "edit_task": { const t = T(a.task_id); return t && a.title ? { ic: "✏️", area: "task", text: `Rename: ${t.title} → ${a.title}` } : null; }
+    case "remove_student": { const s = S(a.student_id); return s ? { ic: "🗑️", area: "student", text: `Remove student: ${s.name} (history is kept)` } : null; }
+    case "remove_category": { const k = c.cats.find(x => x.id === a.category_id); return k ? { ic: "🗑️", area: "category", text: `Remove category: ${k.name}` } : null; }
+    case "remove_fee": { const s = S(a.student_id); return s && MONTH.test(a.month || "") ? { ic: "↩️", area: "fee", text: `Undo fee: ${s.name} · ${fmtDate(a.month + "-01", { month: "long", year: "numeric" })}` } : null; }
+    case "add_student_chapters": { const s = S(a.student_id); const l = (a.titles || []).filter(Boolean); return s && l.length ? { ic: "📚", area: "chapters", text: `${s.name}: add ${l.length} chapter${l.length > 1 ? "s" : ""} — ${l.slice(0, 4).join(", ")}${l.length > 4 ? "…" : ""}` } : null; }
+    case "student_chapter": { const x = c.schaps.find(y => y.id === a.chapter_id); const W = { done: "✓ finished", left: "left to teach", skip: "skip", remove: "remove" }; return x && W[a.set] ? { ic: "📚", area: "chapters", text: `${x.title}: ${W[a.set]}` } : null; }
     // ---- other edits
     case "unmark_task": { const t = T(a.task_id); return t && ["completed", "not_completed", "partial"].includes(t.status) ? { ic: "↩️", area: "mark", text: `Undo mark: ${tline(t)}` } : null; }
     case "edit_event": { const e = c.events.find(y => y.id === a.event_id); if (!e) return null;
@@ -350,6 +359,21 @@ async function run(a, c) {
     // ---- notes
     case "note_done": return api.update("notes", `id=eq.${a.note_id}`, { done: a.done !== false, done_at: a.done === false ? null : new Date().toISOString() });
     case "remove_note": return api.remove("notes", `id=eq.${a.note_id}`);
+    case "edit_note": return api.update("notes", `id=eq.${a.note_id}`, { text: String(a.text).slice(0, 500) });
+    case "edit_task": return api.update("tasks", `id=eq.${a.task_id}`, { title: String(a.title).slice(0, 80) });
+    case "remove_student": {
+      await api.update("students", `id=eq.${a.student_id}`, { active: false });
+      const rs = c.routines.filter(r => r.student_id === a.student_id);
+      for (const r of rs) await api.update("routines", `id=eq.${r.id}`, { active: false, template: "_removed" }).catch(() => {});
+      return true;
+    }
+    case "remove_category": return api.remove("user_categories", `id=eq.${a.category_id}`);
+    case "remove_fee": return api.remove("tuition_payments", `student_id=eq.${a.student_id}&month=eq.${a.month}-01`);
+    case "add_student_chapters": return api.insert("student_chapters", a.titles.filter(Boolean).map((t, i) => ({ student_id: a.student_id, title: String(t).slice(0, 120), sort: 500 + i })));
+    case "student_chapter": {
+      if (a.set === "remove") return api.remove("student_chapters", `id=eq.${a.chapter_id}`);
+      return api.update("student_chapters", `id=eq.${a.chapter_id}`, a.set === "done" ? { done_on: todayStr(), skip: false } : a.set === "skip" ? { skip: true, done_on: null } : { skip: false, done_on: null });
+    }
     // ---- other edits
     case "unmark_task": return api.rpc("unmark_task", { p_task: a.task_id });
     case "edit_event": { const row = {}; if (a.title) row.title = a.title; if (DATE.test(a.date || "")) row.date = a.date; if (HHMM.test(a.time || "")) row.time = a.time; if (typeof a.yearly === "boolean") row.yearly = a.yearly;
