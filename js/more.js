@@ -121,6 +121,7 @@ export async function editRoutine(r, templates, activeT) {
       save.onclick = busy(save, async () => {
         if (!title.value.trim()) throw new Error("Write the task name.");
         if (!days.length) throw new Error("Pick at least one day.");
+        if (cat.value === "Tuition" && !linked.length) throw new Error("Tuition needs a student tag. Pick the student first.");
         const m = Number(dur.value); if (!(m >= 5 && m <= 720)) throw new Error("Minutes must be 5 to 720.");
         const row = { title: title.value.trim(), category: cat.value, start_time: start.value, duration_min: m, days, color: color || null, template: tmpl.value, student_id: cat.value === "Tuition" ? linked[0] || null : null, student_ids: cat.value === "Tuition" ? linked.slice(1) : [] };
         if (r) {

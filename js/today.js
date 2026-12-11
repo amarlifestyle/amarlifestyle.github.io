@@ -353,6 +353,7 @@ export async function addTask(tk = null, preset = {}) {
       const save = h("button.btn.primary", t("Save"));
       save.onclick = busy(save, async () => {
         if (!title.value.trim()) throw new Error("Please write what you will do.");
+        if (cat.value === "Tuition" && !stu.value) throw new Error(students.length ? "Tuition needs a student tag. Pick the student first." : "Tuition needs a student tag. Add the student in Money → Tuition first.");
         const { start: st0, minutes: m } = tp.get(); if (!(m >= 5 && m <= 720)) throw new Error("Pick 5 minutes to 12 hours.");
         const s = dhakaIso(day.value, st0); const e = new Date(new Date(s).getTime() + m * 60000).toISOString();
         if (e <= new Date() && !(await confirmBox("This time is already over", `${day.value} ${fmtTime(s.toISOString())} – ${fmtTime(e.toISOString())} has passed. Check the date — save it anyway?`, "Save anyway"))) return;
@@ -520,6 +521,10 @@ function emergencySheet(tasks) {
   const d = dhakaNow(); d.setMinutes(d.getMinutes() + 1);
   const title = h("input.input", { placeholder: "e.g. Hospital — Ammu", maxlength: "80" });
   const cat = h("select.input", catNames().map(n => h("option", { value: n, selected: n === "Work / Personal" }, `${n} · ${catDp(n)} DP/hour`)));
+  const est = h("select.input", h("option", { value: "" }, "— pick the student —"));
+  const estRow = h("label.f", { style: { display: "none" } }, h("span", "Student (tag)"), est);
+  api.select("students", "select=id,name&active=eq.true&order=name").then(l => est.append(...l.map(x => h("option", { value: x.id }, x.name)))).catch(() => {});
+  cat.addEventListener("change", () => { estRow.style.display = cat.value === "Tuition" ? "" : "none"; });
   const start = h("input.input", { type: "time", value: `${pad(d.getHours())}:${pad(d.getMinutes())}` });
   const hrs = h("input.input", { type: "number", min: "0", max: "12", value: "1", inputmode: "numeric", "aria-label": "Hours" });
   const mns = h("input.input", { type: "number", min: "0", max: "59", value: "0", inputmode: "numeric", "aria-label": "Minutes" });
@@ -541,7 +546,7 @@ function emergencySheet(tasks) {
     h("label.f", h("span", "What"), title),
     h("label.f", h("span", "Starts"), start),
     h("label.f", h("span", "How long"), h("div.grid2", h("div.row", { style: { gap: "6px", alignItems: "center" } }, hrs, h("span.small.muted", "h")), h("div.row", { style: { gap: "6px", alignItems: "center" } }, mns, h("span.small.muted", "min"))), quick),
-    h("label.f", h("span", "Category"), cat),
+    h("label.f", h("span", "Category"), cat), estRow,
     note,
   ], {
     actions: close => {
@@ -550,7 +555,9 @@ function emergencySheet(tasks) {
         if (!title.value.trim()) throw new Error("Write what the emergency is.");
         const s = at(); if (s < new Date(Date.now() - 60000)) throw new Error("Pick now or a later time.");
         if (dur.value < 1 || dur.value > 720) throw new Error("Length must be 1 minute to 12 hours.");
+        if (cat.value === "Tuition" && !est.value) throw new Error("Tuition needs a student tag. Pick the student first.");
         const r = await api.rpc("emergency_task", { p_title: "🚨 " + title.value.trim(), p_category: cat.value, p_start: s.toISOString(), p_end: new Date(s.getTime() + Number(dur.value) * 60000).toISOString() });
+        if (cat.value === "Tuition") await api.update("tasks", `title=eq.${encodeURIComponent("🚨 " + title.value.trim())}&start_at=eq.${encodeURIComponent(s.toISOString())}`, { student_id: est.value }).catch(() => {});
         toast(r.cut?.length ? `Emergency added ✓ · ${r.cut.map(c => c.title).join(", ")} now ends at ${fmtTime(s.toISOString())}` : "Emergency added ✓", "ok");
         close(true); rerender();
       });
