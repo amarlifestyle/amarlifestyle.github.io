@@ -15,7 +15,7 @@ const monthEnd = m => { const [y, mo] = m.split("-").map(Number); return `${y}-$
 async function load(from, to) {
   const q = (t, s) => api.select(t, s).catch(() => []);
   const [tasks, ledger, fin, prayers, hlogs, habits, life, pays, students, exams] = await Promise.all([
-    q("tasks", `select=title,category,status,day,start_at,end_at,dp_awarded,done_pct,is_timer&day=gte.${from}&day=lte.${to}&order=start_at&limit=8000`),
+    q("tasks", `select=title,category,status,day,start_at,end_at,dp_awarded,done_pct,is_timer,student_id,student_ids&day=gte.${from}&day=lte.${to}&order=start_at&limit=8000`),
     q("dp_ledger", `select=dp,reason,day&day=gte.${from}&day=lte.${to}&limit=20000`),
     q("finance_entries", `select=kind,category,amount,note,entry_date,edit_count&entry_date=gte.${from}&entry_date=lte.${to}&order=entry_date&limit=8000`),
     isMuslim() ? q("prayer_logs", `select=prayer,status,day&day=gte.${from}&day=lte.${to}&limit=8000`) : Promise.resolve(null),
@@ -120,7 +120,27 @@ async function render(page, { from, to, title, sub, aiKey, aiAsk, back = "#/repo
     D.fin.length <= 120 ? h("table.doc-t", { style: { marginTop: "10px" } }, h("thead", h("tr", h("th", "Date"), h("th", "Details"), h("th", { style: { textAlign: "right" } }, "Money"))),
       h("tbody", D.fin.map(r => h("tr", h("td", fmtDate(r.entry_date)), h("td", r.category, r.note ? " — " + r.note : "", r.edit_count ? " *" : ""), h("td", { style: { textAlign: "right" } }, (r.kind === "income" ? "+" : "−") + money(+r.amount)))))) : h("p.small.muted", `${D.fin.length} entries — see Money.`)));
   if (D.pays.length) part("tuition", "Tuition fees", h("div", D.students.filter(s => D.pays.some(p => p.student_id === s.id)).map(s => kv(s.name, money(D.pays.filter(p => p.student_id === s.id && !p.cleared).reduce((a, p) => a + +p.amount, 0))))));
-  if (D.exams.length) { const K = { tuition: "Tuition exams", lab: "Lab reports", exam: "Exams", ct: "Quizzes / CT", assignment: "Assignments", presentation: "Presentations" };
+  // tuition, student by student: classes planned vs taught, time spent, fee
+  { const tu = D.tasks.filter(t => !t.is_timer && t.category === "Tuition");
+    if (tu.length) {
+      const sid = t => t.student_id || (t.student_ids || [])[0] || "t:" + t.title;
+      const name = k => D.students.find(s => s.id === k)?.name || k.replace(/^t:/, "");
+      const groups = {}; tu.forEach(t => (groups[sid(t)] = groups[sid(t)] || []).push(t));
+      const past = t => new Date(t.end_at) <= new Date();
+      const hm = m => `${Math.floor(m / 60)}h ${Math.round(m % 60)}m`;
+      let P = 0, T = 0, M = 0;
+      const rows = Object.entries(groups).map(([k, l]) => {
+        const due = l.filter(past), taught = l.filter(t => DONE.includes(t.status)), mins_ = taught.reduce((a, t) => a + mins(t) * (t.done_pct || 100) / 100, 0);
+        const fee = D.pays.filter(p => p.student_id === k).reduce((a, p) => a + Number(p.amount || 0), 0);
+        P += due.length; T += taught.length; M += mins_;
+        return h("tr", h("td", h("b", name(k))), h("td", String(l.length)), h("td", `${taught.length} / ${due.length}`), h("td", due.length ? Math.round(taught.length / due.length * 100) + "%" : "–"), h("td", hm(mins_)), h("td", fee ? money(fee) : "–"));
+      });
+      part("tuitiondetail", "Tuition — classes and time", h("div",
+        h("table.doc-t", { style: { width: "100%", borderCollapse: "collapse", fontSize: "13px" } }, h("thead", h("tr", ["Student / place", "Planned", "Taught / due", "Done %", "Time spent", "Fee paid"].map(x => h("th", x)))), h("tbody", rows),
+          h("tfoot", h("tr", h("td", h("b", "Total")), h("td", String(tu.length)), h("td", h("b", `${T} / ${P}`)), h("td", P ? Math.round(T / P * 100) + "%" : "–"), h("td", h("b", hm(M))), h("td", "")))),
+        h("p.small.muted", "Planned = all tuition classes in this period. Due = classes whose time is over. Taught = marked Completed.")));
+    } }
+    if (D.exams.length) { const K = { tuition: "Tuition exams", lab: "Lab reports", exam: "Exams", ct: "Quizzes / CT", assignment: "Assignments", presentation: "Presentations" };
     const cnt = Object.entries(K).map(([k, l]) => [l, D.exams.filter(e => e.kind === k && e.done).length, D.exams.filter(e => e.kind === k).length]).filter(x => x[2]);
     if (cnt.length) part("examcount", "Exams done — count", h("div", cnt.map(([l, d, n]) => kv(l, `${d} / ${n}`, d === n ? ".ok" : "")))); }
   if (D.exams.length) part("exams", "Exams & deadlines", h("div", D.exams.map(e => kv(e.title + (e.course ? " · " + e.course : ""), e.done ? "✓ Done" : "Open", e.done ? ".ok" : ".bad"))));
