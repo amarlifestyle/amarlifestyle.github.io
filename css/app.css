@@ -1360,7 +1360,7 @@ body.pin-ask #app { filter: blur(18px); pointer-events: none; }
 .note-dict .dict-time{font-size:12px}.note-dict .dict-btn{min-height:30px;font-size:12.5px}
 .note-dict[data-state="idle"]{display:none}
 
-.tu-exam{display:inline-block;margin-left:6px;font-size:11px;font-weight:700;color:#04201c;background:#F5C451;padding:1px 7px;border-radius:999px;vertical-align:middle;cursor:pointer}
+.tu-exam{display:inline-flex;align-items:center;gap:3px;margin-left:6px;font-size:10px;font-weight:600;letter-spacing:.3px;text-transform:uppercase;color:var(--brand);background:rgba(45,212,191,.10);border:1px solid rgba(45,212,191,.45);padding:0 6px;height:16px;line-height:16px;border-radius:4px;vertical-align:1px;cursor:pointer;white-space:nowrap}
 
 /* reports & PDFs: black theme */
 .report{background:#0B0F14!important;color:#E5E7EB;border-top-color:#2DD4BF;-webkit-print-color-adjust:exact;print-color-adjust:exact}

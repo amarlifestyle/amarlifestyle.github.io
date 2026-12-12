@@ -233,7 +233,7 @@ route("today", async page => {
 
 // ---------- task card
 let TU = {}, TUf = null;
-function markExam(el) { const tk = el.__tk; const e = tk && TUf && TUf(TU, tk); if (e && !el.querySelector(".tu-exam")) el.querySelector(".t")?.append(h("span.tu-exam", { title: e.title, onclick: ev => { ev.stopPropagation(); import("./exams.js").then(m => m.examSheet(e)); } }, "📝 Exam")); }
+function markExam(el) { const tk = el.__tk; const e = tk && TUf && TUf(TU, tk); if (e && !el.querySelector(".tu-exam")) el.querySelector(".t")?.append(h("span.tu-exam", { title: e.title, onclick: ev => { ev.stopPropagation(); import("./exams.js").then(m => m.examSheet(e)); } }, "Exam")); }
 function taskCard(tk, queued, first = false) {
   const c = tk.color || catColor(tk.category);
   const nowD = new Date();

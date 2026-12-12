@@ -41,14 +41,14 @@ export function leftLabel(iso) {
 const urgency = iso => { const hrs = (new Date(iso) - Date.now()) / 3600e3; return hrs <= 24 ? "var(--red)" : hrs <= 72 ? "var(--amber)" : "var(--brand)"; };
 
 export async function upcomingExams(days = 3) {
-  try { return await api.select("exams", `select=*&done=eq.false&hide_home=eq.false&due_at=gt.${new Date().toISOString()}&due_at=lt.${new Date(Date.now() + days * 864e5).toISOString()}&order=due_at`); } catch { return []; }
+  try { return await api.select("exams", `select=*&done=eq.false&hide_home=eq.false&kind=neq.tuition&due_at=gt.${new Date().toISOString()}&due_at=lt.${new Date(Date.now() + days * 864e5).toISOString()}&order=due_at`); } catch { return []; }
 }
 // Today page: small rows inside the shared box
 export async function examRows() {
   let list = await upcomingExams(3);
   // the very next one is always shown, however far away it is
   if (!list.length) {
-    try { list = await api.select("exams", `select=*&done=eq.false&hide_home=eq.false&due_at=gt.${new Date().toISOString()}&order=due_at&limit=1`); } catch { /* offline */ }
+    try { list = await api.select("exams", `select=*&done=eq.false&hide_home=eq.false&kind=neq.tuition&due_at=gt.${new Date().toISOString()}&order=due_at&limit=1`); } catch { /* offline */ }
   }
   return list.slice(0, 3).map(e => ({ e, ic: EXAM_KINDS[e.kind][0], title: e.title, sub: [EXAM_KINDS[e.kind][1], e.course].filter(Boolean).join(" · "), left: leftLabel(e.due_at).replace(" left", ""), color: urgency(e.due_at) }));
 }

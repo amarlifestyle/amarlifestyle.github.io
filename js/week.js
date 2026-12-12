@@ -65,7 +65,7 @@ route("week", async (page, offset = "0") => {
         const st = (["completed", "late_completed"].includes(tk.status) ? ".done" : ["missed", "not_completed"].includes(tk.status) ? ".missed" : "")
           + (d === today && new Date(tk.end_at) <= new Date() || /completed|missed/.test(tk.status) ? ".over" : ""); // finished / time over → black & white
         return h("div.cell" + st, { style: { "--c": colorOf(tk) }, role: "button", tabindex: "0", onclick: () => detail(tk, ctx, list) },
-          h("span.tm", fmtTime(tk.start_at).replace(":00", "")), h("span.arr", " → "), h("span.tt", tk.title), examOfTask(TUW, tk) ? h("span.tu-exam", "📝 Exam") : null,
+          h("span.tm", fmtTime(tk.start_at).replace(":00", "")), h("span.arr", " → "), h("span.tt", tk.title), examOfTask(TUW, tk) ? h("span.tu-exam", "Exam") : null,
           h("small", durLabel(mins(tk.start_at, tk.end_at)), tk.routine_id ? " · ↻" : ""));
       }),
       d >= today ? h("button.cell.add", { type: "button", onclick: () => planSheet(ctx, { days: [dow], day: d }), "aria-label": `Add on ${DAYS[dow]}` }, icon("plus"), "Add") : null);
