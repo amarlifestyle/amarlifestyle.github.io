@@ -202,7 +202,7 @@ export async function examCalendar(all, openSheet) {
     const ds = `${m.slice(0, 8)}${pad(d)}`, items = (byDay[ds] || []).sort((a, b) => a.due_at.localeCompare(b.due_at)), ev = evDay[ds] || [];
     const c = h("button.cal-c" + (ds === today ? ".today" : "") + (ds < today ? ".past" : "") + (items.length ? ".has" : ""), { type: "button", "aria-label": fmtDate(ds) },
       h("span.cal-n", String(d)),
-      items.slice(0, 2).map(e => h("span.cal-chip" + (e.done ? ".done" : "") + (e.important ? ".imp" : "") + (e.done || new Date(e.due_at) <= new Date() ? ".over" : ""), { style: { "--k": e.important ? "#F87171" : KIND_COLOR[e.kind] || "var(--brand)" } }, (e.important ? "★" : "") + (e.course ? e.course.split("/")[0].trim() : shortKind(e)))),
+      items.slice(0, 2).map(e => h("span.cal-chip" + (e.done ? ".done" : "") + (e.important ? ".imp" : "") + (e.done || new Date(e.due_at) <= new Date() ? ".over" : ""), { style: { "--k": e.important ? "#F87171" : KIND_COLOR[e.kind] || "var(--brand)" } }, (e.important ? "★" : "") + (e.kind === "tuition" ? e.title.split(":")[0].trim() : e.course ? e.course.split("/")[0].trim() : shortKind(e)))),
       items.length > 2 ? h("span.cal-more", `+${items.length - 2}`) : null,
       ev.length ? h("i.cal-ev", { title: ev.map(x => x.title).join(", ") }) : null);
     c.onclick = () => sheet(fmtDate(ds, { weekday: "long", day: "numeric", month: "long" }), [
@@ -236,7 +236,7 @@ export function examSheet(e) {
   const R = deadlines();
   let kind = e?.kind || R.kinds[0];
   const seg = h("div.row.wrap", { style: { gap: "6px" } });
-  const drawSeg = () => seg.replaceChildren(...Object.entries(EXAM_KINDS).filter(([k]) => R.kinds.includes(k) || k === kind).map(([k, [ic, l]]) => h("button.chip" + (k === kind ? ".on" : ""), { type: "button", onclick: () => { kind = k; drawSeg(); } }, ic, " ", l)));
+  const drawSeg = () => seg.replaceChildren(...Object.entries(EXAM_KINDS).filter(([k]) => R.kinds.includes(k) || k === kind).map(([k, [ic, l]]) => h("button.chip" + (k === kind ? ".on" : ""), { type: "button", onclick: () => { kind = k; drawSeg(); drawBatch(); } }, ic, " ", l)));
   drawSeg();
   const d0 = e?.due_at ? new Date(new Date(e.due_at).getTime() + 6 * 3600e3) : null;
   const title = h("input.input", { value: e?.title || "", placeholder: R.eg, maxlength: "120" });
@@ -247,10 +247,24 @@ export function examSheet(e) {
   const got = h("input.input", { type: "number", inputmode: "decimal", min: "0", step: "0.25", placeholder: "e.g. 17", value: e?.marks_got ?? "" });
   const tot = h("input.input", { type: "number", inputmode: "decimal", min: "1", step: "0.25", placeholder: "e.g. 20", value: e?.marks_total ?? "" });
   let important = !!e?.important;
+  // The Sun Academy exams: which batch (CCP / CCB / CSP)
+  const BATCH = ["CCP", "CCB", "CSP"];
+  let batch = BATCH.find(b => new RegExp("^" + b + "\\b").test(e?.title || "")) || null;
+  const batchBox = h("label.f", h("span", "Whose exam? (The Sun Academy)"), h("div.row.wrap", { style: { gap: "6px" } }));
+  const drawBatch = () => {
+    const on = kind === "tuition" && /sun academy/i.test(course.value);
+    batchBox.style.display = on ? "" : "none";
+    batchBox.lastChild.replaceChildren(...BATCH.map(b => h("button.chip" + (b === batch ? ".on" : ""), { type: "button", onclick: () => {
+      batch = b; const rest = title.value.trim().replace(/^(CCP|CCB|CSP)\b\s*/, "").replace(/^the sun academy\s*/i, "");
+      title.value = b + " " + (rest.replace(/^exam$/i, "Exam") || "Exam");
+      drawBatch(); } }, b)));
+  };
+  course.addEventListener("input", drawBatch); drawBatch();
   const imp = h("button.imp-tog" + (important ? ".on" : ""), { type: "button", onclick: () => { important = !important; imp.classList.toggle("on", important); } },
     icon("flag"), h("span", h("b", "Important exam"), h("small", "Semester final / main exam — reminds you every time you open the app, from 3 days before")), h("i.sw"));
   sheet(e?.id ? "Edit" : R.add, [
     h("label.f", h("span", "Type"), seg), h("label.f", h("span", "Title"), title), isStudy() ? h("label.f", h("span", myRoles()[0] === "teacher" ? "Class / subject" : "Course"), course) : h("label.f", h("span", "With / where (optional)"), course),
+    batchBox,
     h("div.grid2", h("label.f", h("span", "Due date"), date), h("label.f", h("span", "Time"), time)),
     h("label.f", h("span", "Notes"), note),
     imp,
