@@ -1394,3 +1394,4 @@ body.pin-ask #app { filter: blur(18px); pointer-events: none; }
 .doc .bar-chart,.doc .chart{color:#E5E7EB}
 @media print{.doc{box-shadow:none;border:0;border-radius:0;min-height:100vh}}
 .tu-exam.ic{padding:0;border:0;background:none;font-size:11px;margin-left:3px;letter-spacing:0;text-transform:none}
+.tu-exam.ic{color:#F87171}.tu-exam.ic svg{width:12px;height:12px;vertical-align:-1px;fill:currentColor}

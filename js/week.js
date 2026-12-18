@@ -65,7 +65,7 @@ route("week", async (page, offset = "0") => {
         const st = (["completed", "late_completed"].includes(tk.status) ? ".done" : ["missed", "not_completed"].includes(tk.status) ? ".missed" : "")
           + (d === today && new Date(tk.end_at) <= new Date() || /completed|missed/.test(tk.status) ? ".over" : ""); // finished / time over → black & white
         return h("div.cell" + st, { style: { "--c": colorOf(tk) }, role: "button", tabindex: "0", onclick: () => detail(tk, ctx, list) },
-          h("span.tm", fmtTime(tk.start_at).replace(":00", "")), h("span.arr", " → "), h("span.tt", tk.title), examOfTask(TUW, tk) ? h("span.tu-exam.ic", { title: "Exam" }, "📝") : null,
+          h("span.tm", fmtTime(tk.start_at).replace(":00", "")), h("span.arr", " → "), h("span.tt", tk.title), examOfTask(TUW, tk) ? h("span.tu-exam.ic", { title: "Exam" }, icon("edit")) : null,
           h("small", durLabel(mins(tk.start_at, tk.end_at)), tk.routine_id ? " · ↻" : ""));
       }),
       d >= today ? h("button.cell.add", { type: "button", onclick: () => planSheet(ctx, { days: [dow], day: d }), "aria-label": `Add on ${DAYS[dow]}` }, icon("plus"), "Add") : null);
@@ -191,7 +191,11 @@ function detail(tk, ctx, dayList = []) {
     h("p.muted.mb0", `${fmtDate(tk.day, { weekday: "long", day: "numeric", month: "short" })} · ${fmtTime(tk.start_at)} – ${fmtTime(tk.end_at)}`),
     h("p", h("b", tk.category), student ? ` · ${student.name}` : "", ` · ${tk.dp_value} DP`, routine ? " · ↻ every week" : " · this week only"),
     h("p.mb0", st),
-    student && new Date(tk.end_at) > new Date(Date.now() - 864e5) ? h("button.btn.block.primary", { style: { marginTop: "12px" }, onclick: async () => {
+    student && examOfTask(TUW, tk) ? h("button.btn.block", { style: { marginTop: "12px" }, onclick: async () => {
+      [...document.querySelectorAll(".backdrop")].pop()?.click();
+      const { examSheet } = await import("./exams.js"); const ex = examOfTask(TUW, tk);
+      setTimeout(() => examSheet(ex), 240);
+    } }, "Exam set — view / edit") : student && new Date(tk.end_at) > new Date(Date.now() - 864e5) ? h("button.btn.block.primary", { style: { marginTop: "12px" }, onclick: async () => {
       [...document.querySelectorAll(".backdrop")].pop()?.click();
       const { examSheet } = await import("./exams.js");
       setTimeout(() => examSheet({ kind: "tuition", course: student.name, title: student.name + " exam", due_at: tk.start_at }), 240);
