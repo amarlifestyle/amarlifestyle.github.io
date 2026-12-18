@@ -202,6 +202,8 @@ const STALE = new Set(["routines", "timetable_items", "timetable_tabs", "student
 // (done / total) can never show an old number when the app is opened again
 const TASKY = new Set(["exams", "tasks", "routine_skips", "routines", "timetable_items", "timetable_skips"]);
 const forgetTasks = () => { try { Object.keys(localStorage).filter(k => k.startsWith("al_c:tasks?") || k.startsWith("al_c:rpc/my_stats") || k === "al_today").forEach(k => localStorage.removeItem(k)); } catch {} };
+// one-time: forget old saved copies of exams / Today (removed tuition exams must not linger on the phone)
+try { if (!localStorage.getItem("al_purge_146")) { Object.keys(localStorage).filter(k => k.startsWith("al_c:exams") || k === "al_today").forEach(k => localStorage.removeItem(k)); localStorage.setItem("al_purge_146", "1"); } } catch {}
 const dropCache = t => { try { Object.keys(localStorage).filter(k => k.startsWith(cacheKey(t + "?"))).forEach(k => localStorage.removeItem(k)); } catch {} };
 const touch = t => { dropCache(t); if (STALE.has(t)) try { localStorage.setItem("al_coach_stale", "1"); } catch {} if (TASKY.has(t)) forgetTasks(); };
 const rawInsert = (table, rows) => req(`/rest/v1/${table}`, { method: "POST", body: rows, headers: { Prefer: "return=representation" } });

@@ -664,7 +664,7 @@ export async function focusCard(force = false) {
   focusShown = true;
   const now = new Date(), soon = new Date(Date.now() + 48 * 3600e3).toISOString();
   const [ex, notes, next] = await Promise.all([
-    api.select("exams", `select=id,title,kind,course,due_at,important&done=eq.false&due_at=gt.${now.toISOString()}&due_at=lt.${new Date(Date.now() + 72 * 3600e3).toISOString()}&order=important.desc,due_at&limit=6`).catch(() => []),
+    api.select("exams", `select=id,title,kind,course,due_at,important&done=eq.false&kind=neq.tuition&due_at=gt.${now.toISOString()}&due_at=lt.${new Date(Date.now() + 72 * 3600e3).toISOString()}&order=important.desc,due_at&limit=6`).catch(() => []),
     api.select("notes", `select=id,text&day=eq.${day}&done=eq.false&order=created_at&limit=3`).catch(() => []),
     api.select("tasks", `select=id,title,start_at,pinned&day=eq.${day}&status=eq.pending&start_at=gt.${now.toISOString()}&order=pinned.desc,start_at&limit=2`).catch(() => []),
   ]);
