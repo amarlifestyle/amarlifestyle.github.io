@@ -250,7 +250,7 @@ export function examSheet(e) {
   // The Sun Academy exams: which batch (CCP / CCB / CSP)
   const BATCH = ["CCP", "CCB", "CSP"];
   let batch = BATCH.find(b => new RegExp("^" + b + "\\b").test(e?.title || "")) || null;
-  const batchBox = h("label.f", h("span", "Whose exam? (The Sun Academy)"), h("div.row.wrap", { style: { gap: "6px" } }));
+  const batchBox = h("div.f", h("span", "Whose exam? (The Sun Academy)"), h("div.row.wrap", { style: { gap: "6px" } }));
   const drawBatch = () => {
     const on = kind === "tuition" && /sun academy/i.test(course.value);
     batchBox.style.display = on ? "" : "none";
@@ -275,6 +275,7 @@ export function examSheet(e) {
         if (!title.value.trim()) throw new Error("Write a title.");
         const due = new Date(`${date.value}T${time.value || "10:00"}:00+06:00`);
         if (!e?.id && due < new Date()) throw new Error("Pick a time in the future.");
+        if (kind === "tuition" && batch && /sun academy/i.test(course.value)) { const rest = title.value.trim().replace(/^(CCP|CCB|CSP)\b\s*/, ""); title.value = batch + " " + (rest || "Exam"); }
         const row = { kind, title: title.value.trim(), course: course.value.trim() || null, due_at: due.toISOString(), note: note.value.trim() || null, important };
         if (e?.id) await api.update("exams", `id=eq.${e.id}`, row); else await api.insert("exams", { ...row, user_id: api.userId() });
         toast("Saved ✓ — reminders are set", "ok"); close(true); rerender();
