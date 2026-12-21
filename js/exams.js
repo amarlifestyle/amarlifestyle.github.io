@@ -250,15 +250,16 @@ export function examSheet(e) {
   // The Sun Academy exams: which batch (CCP / CCB / CSP)
   const BATCH = ["CCP", "CCB", "CSP"];
   let batch = BATCH.find(b => new RegExp("^" + b + "\\b").test(e?.title || "")) || null;
-  const batchBox = h("div.f", h("span", "Whose exam? (The Sun Academy)"), h("div.row.wrap", { style: { gap: "6px" } }));
-  const drawBatch = () => {
-    const on = kind === "tuition" && /sun academy/i.test(course.value);
-    batchBox.style.display = on ? "" : "none";
-    batchBox.lastChild.replaceChildren(...BATCH.map(b => h("button.chip" + (b === batch ? ".on" : ""), { type: "button", onclick: () => {
-      batch = b; const rest = title.value.trim().replace(/^(CCP|CCB|CSP)\b\s*/, "").replace(/^the sun academy\s*/i, "");
-      title.value = b + " " + (rest.replace(/^exam$/i, "Exam") || "Exam");
-      drawBatch(); } }, b)));
+  // a plain dropdown (chips mis-registered taps on some phones)
+  const batchSel = h("select.input", h("option", { value: "" }, "Pick batch…"), ...BATCH.map(b => h("option", { value: b }, b)));
+  batchSel.value = batch || "";
+  batchSel.onchange = () => {
+    batch = batchSel.value || null; if (!batch) return;
+    const rest = title.value.trim().replace(/^(CCP|CCB|CSP)\b\s*/, "").replace(/^the sun academy\s*/i, "");
+    title.value = batch + " " + (rest.replace(/^exam$/i, "Exam") || "Exam");
   };
+  const batchBox = h("label.f", h("span", "Whose exam? (The Sun Academy)"), batchSel);
+  const drawBatch = () => { batchBox.style.display = kind === "tuition" && /sun academy/i.test(course.value) ? "" : "none"; };
   course.addEventListener("input", drawBatch); drawBatch();
   const imp = h("button.imp-tog" + (important ? ".on" : ""), { type: "button", onclick: () => { important = !important; imp.classList.toggle("on", important); } },
     icon("flag"), h("span", h("b", "Important exam"), h("small", "Semester final / main exam — reminds you every time you open the app, from 3 days before")), h("i.sw"));
