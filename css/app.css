@@ -1395,3 +1395,7 @@ body.pin-ask #app { filter: blur(18px); pointer-events: none; }
 @media print{.doc{box-shadow:none;border:0;border-radius:0;min-height:100vh}}
 .tu-exam.ic{padding:0;border:0;background:none;font-size:11px;margin-left:3px;letter-spacing:0;text-transform:none}
 .tu-exam.ic{color:#F87171}.tu-exam.ic svg{width:12px;height:12px;vertical-align:-1px;fill:currentColor}
+/* notes numbered 1, 2, 3 in each list */
+:has(> .note) { counter-reset: note; }
+.note { counter-increment: note; }
+.note-t::before { content: counter(note) ". "; color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
