@@ -275,7 +275,7 @@ export function examSheet(e) {
       save.onclick = busy(save, async () => {
         if (!title.value.trim()) throw new Error("Write a title.");
         const due = new Date(`${date.value}T${time.value || "10:00"}:00+06:00`);
-        if (!e?.id && due < new Date()) throw new Error("Pick a time in the future.");
+        if (!e?.id && kind !== "tuition" && due < new Date()) throw new Error("Pick a time in the future.");
         if (kind === "tuition" && batch && /sun academy/i.test(course.value)) { const rest = title.value.trim().replace(/^(CCP|CCB|CSP)\b\s*/, ""); title.value = batch + " " + (rest || "Exam"); }
         const row = { kind, title: title.value.trim(), course: course.value.trim() || null, due_at: due.toISOString(), note: note.value.trim() || null, important };
         if (e?.id) await api.update("exams", `id=eq.${e.id}`, row); else await api.insert("exams", { ...row, user_id: api.userId() });
