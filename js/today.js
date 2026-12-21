@@ -8,7 +8,7 @@ import { askSheet } from "./aicoach.js";
 import { showTour } from "./tour.js";
 import { timePicker, nowHM } from "./timepick.js";
 import { installFirst, isStandalone, showInstall } from "./install.js";
-import { examRows, examSheet, markExamDone, doneWord } from "./exams.js";
+import { examRows, tuitionRows, examSheet, markExamDone, doneWord } from "./exams.js";
 // hidden from Today on every phone (saved on the server); reminders keep going until it's marked done
 const hideExam = (id, on) => api.update("exams", `id=eq.${id}`, { hide_home: on });
 import { quoteFor } from "./quotes.js";
@@ -41,6 +41,7 @@ route("today", async page => {
     meal: pre(() => mealNow(true)),
     classes: pre(() => classesBetween(today, today)),
     exams: pre(() => examRows()),
+    tuEx: pre(() => tuitionRows()),
     syl: pre(() => import("./syllabus.js")),
     chs: pre(() => api.select("syl_chapters", "select=id,subject_id,title,done_on,revised&done_on=not.is.null&revised=lt.4")),
     prayer: pre(() => prayerNow()),
@@ -164,6 +165,18 @@ route("today", async page => {
         import("./undo.js").then(U => U.record(`“${x.title}” hidden from Today`, async () => hideExam(x.e.id, false), async () => hideExam(x.e.id, true))); });
       r.style.cursor = "pointer"; r.onclick = ev => { if (!ok.contains(ev.target) && !r.dataset.swiped) examSheet(x.e); };
       swipeAway(r, async () => { await hideExam(x.e.id, true); import("./undo.js").then(U => U.record(`“${x.title}” hidden`, async () => hideExam(x.e.id, false), async () => hideExam(x.e.id, true))); });
+      stack.append(r);
+    });
+    // tuition exams: make the question paper (✓ = paper ready, ✕ = hide; both can be undone)
+    (await P.tuEx).forEach(x => {
+      const off = async () => { await hideExam(x.e.id, true); r.remove(); import("./undo.js").then(U => U.record(`“${x.title}”`, async () => hideExam(x.e.id, false), async () => hideExam(x.e.id, true))); };
+      const ok = h("button.btn.small", { type: "button", title: "প্রশ্ন রেডি" }, "✓");
+      ok.onclick = busy(ok, async ev => { ev?.stopPropagation?.(); r.dataset.swiped = 1; await off(); toast("প্রশ্ন রেডি ✓", "ok"); });
+      const hideX = h("button.s-x", { type: "button", "aria-label": "Hide from Today" }, "✕");
+      hideX.onclick = busy(hideX, async ev => { ev?.stopPropagation?.(); r.dataset.swiped = 1; await off(); });
+      const r = srow(h("span.tu-exam.ic", icon("edit")), x.title, x.sub, [h("span.s-tag", { style: { color: x.color } }, x.left), ok, hideX], null);
+      r.style.cursor = "pointer"; r.onclick = ev => { if (!ok.contains(ev.target) && !hideX.contains(ev.target) && !r.dataset.swiped) examSheet(x.e); };
+      swipeAway(r, off);
       stack.append(r);
     });
   } catch { /* offline */ }

@@ -52,6 +52,12 @@ export async function examRows() {
   }
   return list.slice(0, 3).map(e => ({ e, ic: EXAM_KINDS[e.kind][0], title: e.title, sub: [EXAM_KINDS[e.kind][1], e.course].filter(Boolean).join(" · "), left: leftLabel(e.due_at).replace(" left", ""), color: urgency(e.due_at) }));
 }
+// Today page: tuition exams in the next 3 days — reminder to make the question paper
+export async function tuitionRows() {
+  let list = [];
+  try { list = await api.select("exams", `select=*&kind=eq.tuition&done=eq.false&hide_home=eq.false&due_at=gt.${new Date(Date.now() - 3 * 3600e3).toISOString()}&due_at=lt.${new Date(Date.now() + 3 * 864e5).toISOString()}&order=due_at`); } catch { /* offline */ }
+  return list.map(e => ({ e, title: e.title, sub: ["প্রশ্ন বানাও", e.course, e.note].filter(Boolean).join(" · "), left: new Date(e.due_at) <= new Date() ? "now" : leftLabel(e.due_at).replace(" left", ""), color: urgency(e.due_at) }));
+}
 // Today page: what is due in the next 3 days
 export async function examsCard() {
   const list = await upcomingExams(3);

@@ -1,6 +1,6 @@
 /* © 2026 Musfiqur Rahman. All rights reserved. Unauthorized copying is prohibited. Proprietary — see LICENSE. */
 // Amar Lifestyle — offline support: app files are cached, data always comes fresh from the server.
-const CACHE = "amarlifestyle-v154";
+const CACHE = "amarlifestyle-v155";
 const FONTS = "amarlifestyle-fonts";
 const FILES = [
   "./", "index.html", "manifest.json", "css/app.css",
@@ -35,10 +35,27 @@ self.addEventListener("push", e => {
   let d = {}; try { d = e.data.json(); } catch { d = { title: "Amar Lifestyle", body: e.data ? e.data.text() : "" }; }
   // app open on screen? it plays its own alert sound too
   self.clients.matchAll({ type: "window" }).then(list => list.forEach(c => c.postMessage({ type: "push", title: d.title, level: d.level }))).catch(() => {});
-  e.waitUntil(self.registration.showNotification(d.title || "Amar Lifestyle", {
-    body: d.body || "", icon: "assets/icon-192.png", badge: "assets/badge-96.png", timestamp: Date.now(), tag: d.tag || d.title, renotify: true, data: { url: d.url || "#/today" },
+  // each kind of reminder has its own look: a small label on top and its own buzz
+  const tag = String(d.tag || ""), urgent = d.level === "urgent";
+  const S = [
+    [/^pre30/, "⏰", "Coming up", [120, 60, 120]],
+    [/^pre15/, "⏰", "In 15 minutes", [300, 120, 300]],
+    [/^start/, "▶️", "Starting now", [400, 150, 400, 150, 800]],
+    [/^study/, "📖", "Study check-in", [80]],
+    [/^unlock/, "✅", "Mark it done", [100, 80, 100]],
+    [/^event/, "📅", "Calendar", [150, 100, 150]],
+    [/^night/, "📊", "Daily report", [200, 100, 200]],
+    [/^exams?$|^examover/, "📝", "Exams & deadlines", [250, 100, 250, 100, 250]],
+    [/^tuq/, "✍️", "Tuition exam", [250, 120, 250]],
+    [/^sleep/, "🌙", "Bedtime", [60]],
+    [/^pomo/, "⏱️", "Focus timer", [200, 100, 200]],
+  ].find(([re]) => re.test(tag));
+  const title = d.title || "Amar Lifestyle";
+  const head = S && !/^\p{Extended_Pictographic}/u.test(title) ? `${S[1]} ${title}` : title;
+  e.waitUntil(self.registration.showNotification(head, {
+    body: (S ? S[2] + " · " : "") + (d.body || ""), icon: "assets/icon-192.png", badge: "assets/badge-96.png", timestamp: Date.now(), tag: d.tag || d.title, renotify: true, data: { url: d.url || "#/today" },
     // urgent (15 min before, start, emergency, CT/lab report in the last 24 h): long buzz and it stays until you tap it
-    vibrate: d.level === "urgent" ? [400, 150, 400, 150, 800] : [120, 60, 120], requireInteraction: d.level === "urgent", silent: false,
+    vibrate: urgent ? [400, 150, 400, 150, 800] : S ? S[3] : [120, 60, 120], requireInteraction: urgent, silent: false,
   }));
 });
 self.addEventListener("notificationclick", e => {
