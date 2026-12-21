@@ -234,7 +234,7 @@ export async function markExamDone(e, done = true) {
 }
 export function examSheet(e) {
   const R = deadlines();
-  let kind = e?.kind || R.kinds[0];
+  let kind = e?.kind || (e?.id ? "other" : R.kinds[0]);
   const seg = h("div.row.wrap", { style: { gap: "6px" } });
   const drawSeg = () => seg.replaceChildren(...Object.entries(EXAM_KINDS).filter(([k]) => R.kinds.includes(k) || k === kind).map(([k, [ic, l]]) => h("button.chip" + (k === kind ? ".on" : ""), { type: "button", onclick: () => { kind = k; drawSeg(); drawBatch(); } }, ic, " ", l)));
   drawSeg();
@@ -276,6 +276,7 @@ export function examSheet(e) {
         if (!title.value.trim()) throw new Error("Write a title.");
         const due = new Date(`${date.value}T${time.value || "10:00"}:00+06:00`);
         if (!e?.id && kind !== "tuition" && due < new Date()) throw new Error("Pick a time in the future.");
+        if (kind === "tuition" && !batch && /sun academy/i.test(course.value)) throw new Error("Pick the batch: CCP, CCB or CSP.");
         if (kind === "tuition" && batch && /sun academy/i.test(course.value)) { const rest = title.value.trim().replace(/^(CCP|CCB|CSP)\b\s*/, ""); title.value = batch + " " + (rest || "Exam"); }
         const row = { kind, title: title.value.trim(), course: course.value.trim() || null, due_at: due.toISOString(), note: note.value.trim() || null, important };
         if (e?.id) await api.update("exams", `id=eq.${e.id}`, row); else await api.insert("exams", { ...row, user_id: api.userId() });
@@ -299,7 +300,7 @@ export async function tuitionExamMap() {
   const out = {};
   try {
     const [ex, st] = await Promise.all([
-      api.select("exams", `select=id,title,course,due_at,note,done&kind=eq.tuition&done=eq.false&due_at=gt.${new Date(Date.now() - 864e5).toISOString()}`),
+      api.select("exams", `select=*&kind=eq.tuition&done=eq.false&due_at=gt.${new Date(Date.now() - 864e5).toISOString()}`),
       api.select("students", "select=id,name"),
     ]);
     const byName = Object.fromEntries(st.map(x => [x.name, x.id]));
