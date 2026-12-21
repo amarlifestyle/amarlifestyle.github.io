@@ -304,8 +304,14 @@ export async function tuitionExamMap() {
       api.select("students", "select=id,name"),
     ]);
     const byName = Object.fromEntries(st.map(x => [x.name, x.id]));
-    ex.forEach(e => { const sid = byName[e.course]; if (sid) out[sid + "|" + new Date(new Date(e.due_at).getTime() + 6 * 3600e3).toISOString().slice(0, 10)] = e; });
+    ex.forEach(e => { const sid = byName[e.course]; if (!sid) return; const k = sid + "|" + new Date(new Date(e.due_at).getTime() + 6 * 3600e3).toISOString().slice(0, 10); (out[k] = out[k] || []).push(e); });
   } catch { /* offline */ }
   return out;
 }
-export const examOfTask = (map, tk) => [tk.student_id, ...(tk.student_ids || [])].filter(Boolean).map(id => map[id + "|" + tk.day]).find(Boolean) || null;
+// a batch exam (CCP / CCB / CSP) belongs only to that batch's class
+const batchOf = t => ((t || "").toUpperCase().replace(/[^A-Z]/g, "").match(/^(CCP|CCB|CSP)/) || [])[1] || null;
+export const examOfTask = (map, tk) => {
+  const list = [tk.student_id, ...(tk.student_ids || [])].filter(Boolean).flatMap(id => map[id + "|" + tk.day] || []);
+  const tb = batchOf(tk.title);
+  return list.find(e => { const eb = batchOf(e.title); return !eb || eb === tb; }) || null;
+};
