@@ -474,7 +474,7 @@ export async function receivePayment(s, preMonth) {
   const paid = new Set((await api.select("tuition_payments", `select=month&student_id=eq.${s.id}`)).map(x => x.month.slice(0, 7)));
   const months = [...Array(8)].map((_, i) => shiftMonth(cur, i - 6)).filter(x => !paid.has(x.slice(0, 7)) && x >= monthStart(joinDay(s))); // last 3 months (or since joined) … next month
   if (!months.length) { toast("All recent months are already paid."); return; }
-  const pick = new Set([preMonth && months.includes(preMonth) ? preMonth : (months.filter(x => x < cur).pop() || months[0])]);
+  const pick = new Set([months.find(x => x < cur) || (preMonth && months.includes(preMonth) ? preMonth : months[0])]); // the oldest due month first
   const amounts = {};
   const box = h("div");
   const total = h("b");
