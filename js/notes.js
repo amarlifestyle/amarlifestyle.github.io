@@ -1,7 +1,7 @@
 /* © 2026 Musfiqur Rahman. All rights reserved. Unauthorized copying is prohibited. Proprietary — see LICENSE. */
 // Amar Lifestyle — Notes: quick important things for today; kept by day, reminded until done or removed.
 import * as api from "./api.js";
-import { h, icon, toast, busy, sheet, todayStr, fmtDate, swipeAway } from "./ui.js";
+import { h, icon, toast, busy, sheet, todayStr, fmtDate } from "./ui.js";
 import { route, rerender, backbar } from "./app.js";
 
 // one note line. Ticking it done moves it to History (it leaves the open list); ✕ removes it, with Undo.
@@ -31,7 +31,6 @@ function row(n, after, { history = false, dateLabel = null } = {}) {
   if (grip) dragSort(grip, el, after);
   const editNote = () => { const ta = h("textarea.input", { rows: 4 }, n.text); ta.value = n.text; sheet("Edit note", [ta], { actions: close => { const sv = h("button.btn.primary", "Save"); sv.onclick = busy(sv, async () => { const v = ta.value.trim(); if (!v) return; await api.update("notes", `id=eq.${n.id}`, { text: v }); n.text = v; close(true); after(); }); return [h("button.btn", { onclick: () => close(null) }, "Cancel"), sv]; } }); setTimeout(() => ta.focus(), 200); };
   el.append(...[grip, tick, h("div.note-t", { onclick: editNote, style: { cursor: "text" } }, n.text, history && n.done && n.done_at ? h("div.small.muted", "✓ " + fmtDate(n.done_at.slice(0, 10), { day: "numeric", month: "short" })) : dateLabel ? h("div.small.muted", dateLabel) : null), del].filter(Boolean));
-  swipeAway(el, remove);
   return el;
 }
 
@@ -85,7 +84,7 @@ function adder(day, after) {
   const add = async () => {
     const t = inp.value.trim(); if (!t) return;
     inp.value = "";
-    try { await api.insert("notes", { user_id: api.userId(), text: t, day, sort: 999 }); after(); } catch (e) { inp.value = t; toast(e.message, "bad"); }
+    try { await api.insert("notes", { id: crypto.randomUUID(), user_id: api.userId(), text: t, day, sort: 999, done: false }); after(); } catch (e) { inp.value = t; toast(e.message, "bad"); }
   };
   inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); add(); } });
   // speak a note: words appear in the box, then tap ＋
@@ -125,19 +124,19 @@ export async function refreshNotesBadge() {
   } catch { /* offline */ }
 }
 
-// Today: today's notes, always open for a quick add
+// Today: all open notes, always open for a quick add
 export async function notesCard() {
   const day = todayStr();
   const box = h("div.card.notes");
   const draw = async () => {
-    let list = [], older = 0;
+    let list = [];
     try {
-      list = await api.select("notes", `select=*&day=eq.${day}&done=eq.false&order=sort,created_at`);
-      older = (await api.select("notes", `select=id&day=lt.${day}&done=eq.false&limit=50`)).length;
+      // every open note stays here until it is ticked or removed (not only the ones written today)
+      list = await api.select("notes", `select=*&done=eq.false&day=lte.${day}&order=sort,day.desc,created_at&limit=60`);
     } catch { /* offline */ }
     box.replaceChildren(
-      h("div.row.between", h("h3.mb0", "📝 Notes"), h("a.small", { href: "#/notes" }, older ? `${older} older open →` : "History →")),
-      list.length ? h("div.note-list", list.map(n => row(n, draw))) : null,
+      h("div.row.between", h("h3.mb0", "📝 Notes"), h("a.small", { href: "#/notes" }, "History →")),
+      list.length ? h("div.note-list", list.map(n => row(n, draw, { dateLabel: n.day === day ? null : "from " + fmtDate(n.day, { weekday: "short", day: "numeric", month: "short" }) }))) : null,
       adder(day, draw));
   };
   await draw();

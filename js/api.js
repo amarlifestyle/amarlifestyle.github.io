@@ -229,7 +229,15 @@ async function write(table, op, run, optimistic) {
   }
 }
 const arr = x => (Array.isArray(x) ? x : [x]);
-export const insert = (table, rows) => write(table, { kind: "insert", table, rows }, () => rawInsert(table, rows), { value: arr(rows) });
+// a note written without internet shows in the open lists at once (it used to vanish until the net was back)
+function addNoteCache(rows) {
+  try { Object.keys(localStorage).filter(k => k.startsWith("al_c:notes?select=*")).forEach(k => {
+    const v = JSON.parse(localStorage.getItem(k)); if (!Array.isArray(v)) return;
+    const add = rows.filter(n => n.id && !v.some(x => x.id === n.id));
+    localStorage.setItem(k, JSON.stringify([...v, ...add]));
+  }); } catch {}
+}
+export const insert = (table, rows) => write(table, { kind: "insert", table, rows }, () => rawInsert(table, rows), { value: arr(rows), cache: () => { if (table === "notes") addNoteCache(arr(rows)); } });
 export const upsert = (table, rows, onConflict) => write(table, { kind: "upsert", table, rows, onConflict }, () => rawUpsert(table, rows, onConflict), { value: arr(rows) });
 export const update = (table, match, patch) => write(table, { kind: "update", table, match, patch }, () => rawUpdate(table, match, patch),
   { value: [patch], cache: () => patchCache(table, match, r => [{ ...r, ...patch }]) });
